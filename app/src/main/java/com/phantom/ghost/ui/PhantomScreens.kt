@@ -14,6 +14,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Dialog
 import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.ai.ChatMessage
@@ -176,28 +179,30 @@ fun OnboardingScreen(onContinue: () -> Unit) {
 
 @Composable
 fun VoiceprintEnrollmentScreen(onStart: () -> Unit) {
-    var sample by remember { mutableIntStateOf(0) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
-        horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.spacedBy(22.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.End) {
-            StatusBadge("VOICE LOCK: ENROLLING", PhantomColors.PhantomPurple)
-        }
-        ScreenTitle("IDENTITY / AUDIO", "Voiceprint enrollment", "Create a local voice profile with three separate samples.")
-        Box(Modifier.size(184.dp), contentAlignment=Alignment.Center) {
-            CircularProgressIndicator(progress={sample/3f}, modifier=Modifier.fillMaxSize(),
-                color=PhantomColors.GhostCyan, trackColor=PhantomColors.GhostCyan.copy(alpha=.12f), strokeWidth=4.dp)
+    Column(
+        Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
+            .verticalScroll(rememberScrollState()).padding(22.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(22.dp)
+    ) {
+        PhantomBrandHeader(compact = true)
+        ScreenTitle("VOICE / INPUT", "Voice enrollment", "Set up voice input for conversations with Ghost.")
+        Box(Modifier.size(184.dp), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawCircle(PhantomColors.GhostCyan.copy(alpha = .18f), style = Stroke(width = 5.dp.toPx()))
+                drawCircle(PhantomColors.PhantomPurple.copy(alpha = .55f), radius = size.minDimension * .43f,
+                    style = Stroke(width = 1.dp.toPx()))
+            }
             WaveformIcon(Modifier.size(116.dp))
         }
-        Text("SAMPLE ${(sample+1).coerceAtMost(3)} OF 3", style=PhantomType.label, color=PhantomColors.GhostCyan)
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("Enrollment is optional", color=PhantomColors.GhostWhite, fontWeight=FontWeight.SemiBold)
-            Text("Voice matching is a convenience feature, not proof of identity. Your voice profile should remain local and deletable.",
-                color=PhantomColors.Muted, fontSize=12.sp)
+            Text("MICROPHONE ACCESS", style = PhantomType.label, color = PhantomColors.GhostCyan)
+            Text(
+                "Voice input is used only when you choose to speak. Speaker recognition and voiceprint enrollment are not enabled in this build, and this screen does not record or upload a voice sample.",
+                color = PhantomColors.Muted, fontSize = 12.sp
+            )
         }
-        PhantomButton(if(sample<3) "RECORD SAMPLE" else "COMPLETE ENROLLMENT", Modifier.fillMaxWidth(), onClick={
-            if(sample<3) sample++ else onStart()
-        })
-        Text("Each sample is a separate 10-second recording in the completed audio flow.", color=PhantomColors.Muted, fontSize=11.sp, textAlign=TextAlign.Center)
+        PhantomButton("CONTINUE TO VOICE INPUT", Modifier.fillMaxWidth(), onClick = onStart)
     }
 }
 
@@ -485,6 +490,17 @@ fun ModelManagerScreen(
     onForceRedownload: () -> Unit
 ) {
     var context by remember { mutableFloatStateOf(1024f) }
+    val androidContext = LocalContext.current
+    val memoryInfo = remember { ActivityManager.MemoryInfo() }
+    val activityManager = remember {
+        androidContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+    }
+    activityManager.getMemoryInfo(memoryInfo)
+    val totalRamGb = memoryInfo.totalMem / (1024f * 1024f * 1024f)
+    val usedRamGb = (memoryInfo.totalMem - memoryInfo.availMem) / (1024f * 1024f * 1024f)
+    val ramFraction = if (memoryInfo.totalMem > 0L) {
+        ((memoryInfo.totalMem - memoryInfo.availMem).toFloat() / memoryInfo.totalMem).coerceIn(0f, 1f)
+    } else 0f
     val statusText = when (status) {
         com.phantom.ghost.model.ModelStatus.NOT_FOUND -> "NOT FOUND"
         com.phantom.ghost.model.ModelStatus.DOWNLOADING -> "DOWNLOADING · ${(progress * 100).toInt()}%"
@@ -497,6 +513,20 @@ fun ModelManagerScreen(
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         ScreenTitle("DEVICE / PERFORMANCE","System health","Model files are stored in this app's private storage.")
+        GlassCard(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("DEVICE RAM", style = PhantomType.label, color = PhantomColors.GhostCyan)
+                Text("%.1f / %.1f GB".format(usedRamGb, totalRamGb), style = PhantomType.data, color = PhantomColors.GhostWhite)
+            }
+            LinearProgressIndicator(
+                progress = { ramFraction },
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                color = if (ramFraction > .85f) PhantomColors.PhantomPurple else PhantomColors.GhostCyan,
+                trackColor = PhantomColors.GhostCyan.copy(alpha = .12f)
+            )
+            Text("Live Android memory estimate · available RAM %.1f GB".format(memoryInfo.availMem / (1024f * 1024f * 1024f)),
+                fontSize = 11.sp, color = PhantomColors.Muted)
+        }
         GlassCard(Modifier.fillMaxWidth()) {
             Text("MODEL STATUS",style=PhantomType.label,color=PhantomColors.GhostCyan)
             Text(com.phantom.ghost.model.ModelManager.MODEL_NAME,color=PhantomColors.GhostWhite,fontWeight=FontWeight.SemiBold)
