@@ -15,6 +15,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.sqrt
+import kotlin.math.pow
 
 /**
  * Local 3D-Speaker ECAPA-TDNN ONNX adapter.
@@ -98,7 +99,7 @@ class SpeakerEmbeddingEngine(context: Context) {
             previous = current
         }
         val window = DoubleArray(WINDOW) { i ->
-            (0.5 - 0.5 * cos(2.0 * PI * i / (WINDOW - 1))).coerceAtLeast(0.0).let { it * sqrt(it) }
+            (0.5 - 0.5 * cos(2.0 * PI * i / (WINDOW - 1))).coerceAtLeast(0.0).pow(0.85)
         }
         val filters = melFilters()
         val output = FloatArray(FRAME_COUNT * MEL_BINS)
@@ -147,12 +148,17 @@ class SpeakerEmbeddingEngine(context: Context) {
 
     private fun fftPower(data: DoubleArray) {
         val n = data.size
+        val real = data.copyOf()
+        val imaginary = DoubleArray(n)
         var j = 0
         for (i in 1 until n) {
             var bit = n shr 1
             while (j and bit != 0) { j = j xor bit; bit = bit shr 1 }
             j = j xor bit
-            if (i < j) { val temp = data[i]; data[i] = data[j]; data[j] = temp }
+            if (i < j) {
+                var temp = real[i]; real[i] = real[j]; real[j] = temp
+                temp = imaginary[i]; imaginary[i] = imaginary[j]; imaginary[j] = temp
+            }
         }
         var length = 2
         while (length <= n) {
@@ -163,12 +169,16 @@ class SpeakerEmbeddingEngine(context: Context) {
                 var wr = 1.0
                 var wi = 0.0
                 for (k in 0 until length / 2) {
-                    val even = data[start + k]
-                    val odd = data[start + k + length / 2]
-                    val real = odd * wr
-                    val imag = odd * wi
-                    data[start + k] = even + real
-                    data[start + k + length / 2] = even - real
+                    val evenIndex = start + k
+                    val oddIndex = evenIndex + length / 2
+                    val oddReal = real[oddIndex] * wr - imaginary[oddIndex] * wi
+                    val oddImag = real[oddIndex] * wi + imaginary[oddIndex] * wr
+                    val evenReal = real[evenIndex]
+                    val evenImag = imaginary[evenIndex]
+                    real[evenIndex] = evenReal + oddReal
+                    imaginary[evenIndex] = evenImag + oddImag
+                    real[oddIndex] = evenReal - oddReal
+                    imaginary[oddIndex] = evenImag - oddImag
                     val nextWr = wr * wrStep - wi * wiStep
                     wi = wr * wiStep + wi * wrStep
                     wr = nextWr
@@ -176,7 +186,8 @@ class SpeakerEmbeddingEngine(context: Context) {
             }
             length = length shl 1
         }
-        for (i in data.indices) data[i] = data[i] * data[i]
+        for (i in 0 until n / 2 + 1) data[i] = real[i] * real[i] + imaginary[i] * imaginary[i]
+        for (i in n / 2 + 1 until n) data[i] = 0.0
     }
 
     private fun normalize(values: FloatArray): FloatArray {
