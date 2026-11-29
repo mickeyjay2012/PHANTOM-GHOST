@@ -47,6 +47,7 @@ import com.phantom.ghost.audio.WhisperModelManager
 import com.phantom.ghost.model.ModelManager
 import com.phantom.ghost.model.ModelStatus
 import com.phantom.ghost.voice.MainAssistantViewModel
+import com.phantom.ghost.voice.VoiceEnrollmentViewModel
 import com.phantom.ghost.memory.EmbeddingEngine
 import com.phantom.ghost.memory.LocalMemoryManager
 import com.phantom.ghost.memory.ProfileManager
@@ -94,12 +95,17 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
         })[MainAssistantViewModel::class.java]
-        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
+        val voiceEnrollmentVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                VoiceEnrollmentViewModel(applicationContext, profileManager.localProfileId) as T
+        })[VoiceEnrollmentViewModel::class.java]
+        setContent { PhantomGhostApp(engine, models, voiceVm, voiceEnrollmentVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
     }
 }
 
 @Composable
-private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
+private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, voiceEnrollmentVm: VoiceEnrollmentViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
     val context = LocalContext.current
     val modelStatus by modelManager.modelState.collectAsState()
     val downloadProgress by modelManager.downloadProgress.collectAsState()
@@ -207,7 +213,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                         }
                     } else when(screen) {
                         PhantomScreen.ONBOARDING -> OnboardingScreen { screen=PhantomScreen.VOICE }
-                        PhantomScreen.VOICE -> VoiceprintEnrollmentScreen { screen=PhantomScreen.ASSISTANT }
+                        PhantomScreen.VOICE -> VoiceprintEnrollmentScreen(voiceEnrollmentVm) { screen=PhantomScreen.ASSISTANT }
                         PhantomScreen.ASSISTANT -> MainAssistantScreen(
                             onConfirmAction={showAction=true},
                             onOpenMemory={screen=PhantomScreen.MEMORY},
