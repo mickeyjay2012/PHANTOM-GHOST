@@ -50,7 +50,7 @@ enum class ThoughtKind { THOUGHT, ACTION, OBSERVATION }
 @Composable
 fun PhantomBrandHeader(compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        Image(painterResource(com.phantom.ghost.R.drawable.phantom_emblem), contentDescription = "PHANTOM GHOST emblem", modifier = Modifier.size(if (compact) 38.dp else 52.dp), contentScale = ContentScale.Fit)
+        Image(painterResource(com.phantom.ghost.R.drawable.phantom_emblem_official), contentDescription = "PHANTOM GHOST emblem", modifier = Modifier.size(if (compact) 38.dp else 52.dp), contentScale = ContentScale.Fit)
         Spacer(Modifier.width(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("PHANTOM", color = PhantomColors.GhostWhite, fontSize = if (compact) 16.sp else 21.sp,
@@ -124,7 +124,7 @@ fun PhantomOrb(size: Dp = 76.dp, state: AgentState = AgentState.IDLE, loading: B
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(com.phantom.ghost.R.drawable.phantom_emblem),
+            painter = painterResource(com.phantom.ghost.R.drawable.phantom_emblem_official),
             contentDescription = "PHANTOM GHOST orb",
             modifier = Modifier.fillMaxSize(.88f),
             contentScale = ContentScale.Fit
@@ -432,7 +432,7 @@ fun MemoryProfileScreen() {
     LazyColumn(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item { ScreenTitle("PERSONAL DATA","Memory & profile","Your local assistant workspace.") }
         item { GlassCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment=Alignment.CenterVertically) { Image(painterResource(com.phantom.ghost.R.drawable.phantom_emblem), contentDescription = "Ghost avatar", modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(14.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) { Image(painterResource(com.phantom.ghost.R.drawable.phantom_emblem_official), contentDescription = "Ghost avatar", modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(14.dp))
                 Column { Text("GHOST PROFILE",style=PhantomType.label,color=PhantomColors.GhostCyan); Text("Your Phantom identity",fontSize=19.sp,color=PhantomColors.GhostWhite) } }
         } }
         item { MemoryGraph(Modifier.fillMaxWidth().height(150.dp)) }
