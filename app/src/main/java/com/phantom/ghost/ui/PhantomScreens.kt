@@ -1,6 +1,10 @@
 package com.phantom.ghost.ui
 
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -18,6 +22,8 @@ import android.app.ActivityManager
 import android.content.Context
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -83,29 +90,52 @@ fun PhantomMark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun PhantomOrb(size: Dp = 76.dp, state: AgentState = AgentState.IDLE, loading: Boolean = false) {
+fun PhantomOrb(
+    size: Dp = 76.dp,
+    state: AgentState = AgentState.IDLE,
+    loading: Boolean = false,
+    modifier: Modifier = Modifier
+) {
     val transition = rememberInfiniteTransition(label = "phantom-orb")
-    val pulse by transition.animateFloat(
-        initialValue = 0.94f,
-        targetValue = if (state == AgentState.LISTENING) 1.12f else 1.045f,
-        animationSpec = infiniteRepeatable(
-            tween(
-                durationMillis = when (state) {
-                    AgentState.LISTENING -> 430
-                    AgentState.THINKING -> 1750
-                    AgentState.ACTING -> 780
-                    AgentState.IDLE -> 2400
-                },
-                easing = FastOutSlowInEasing
-            ),
-            RepeatMode.Reverse
-        ),
-        label = "orb-pulse"
+    val idleScale by transition.animateFloat(
+        initialValue = 0.95f,
+        targetValue = 1.05f,
+        animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "orb-idle-breath"
     )
-    val phase by transition.animateFloat(0f, 1f,
-        infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Restart),
-        label = "orb-gradient"
+    val listeningScale by transition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "orb-listening-pulse"
     )
+    val thinkingRotation by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
+        label = "orb-thinking-rotation"
+    )
+    var actingPeak by remember { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        if (state == AgentState.ACTING) {
+            actingPeak = true
+            kotlinx.coroutines.delay(280)
+            actingPeak = false
+        } else {
+            actingPeak = false
+        }
+    }
+    val actingScale by animateFloatAsState(
+        targetValue = if (actingPeak) 1.1f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "orb-acting-snap"
+    )
+    val scale = when (state) {
+        AgentState.IDLE -> idleScale
+        AgentState.LISTENING -> listeningScale
+        AgentState.THINKING -> 1f
+        AgentState.ACTING -> actingScale
+    }
     val glow = when (state) {
         AgentState.LISTENING -> PhantomColors.GhostCyan
         AgentState.THINKING -> PhantomColors.PhantomPurple
@@ -113,17 +143,42 @@ fun PhantomOrb(size: Dp = 76.dp, state: AgentState = AgentState.IDLE, loading: B
         AgentState.IDLE -> PhantomColors.PhantomPurple.copy(alpha = .42f)
     }
     Box(
-        Modifier.size(size).scale(pulse).glowEffect(glow, if (state == AgentState.IDLE) 10.dp else 22.dp)
+        modifier = modifier.size(size).scale(scale)
+            .glowEffect(glow, if (state == AgentState.IDLE) 10.dp else 22.dp)
             .clip(CircleShape)
-            .background(
-                if (state == AgentState.ACTING) Brush.sweepGradient(
-                    listOf(PhantomColors.GhostCyan, PhantomColors.PhantomPurple, PhantomColors.GhostCyan),
-                    center = androidx.compose.ui.geometry.Offset.Zero
-                ) else Brush.radialGradient(
-                    listOf(glow.copy(alpha = if (state == AgentState.IDLE) .22f else .65f),
-                        PhantomColors.PhantomBlack, PhantomColors.PhantomBlack)
-                )
-            ),
+            .drawBehind {
+                val canvasSize = this.size
+                val radius = canvasSize.minDimension / 2f
+                val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
+                val brush = if (state == AgentState.THINKING) {
+                    val radians = Math.toRadians(thinkingRotation.toDouble())
+                    val delta = Offset(
+                        (kotlin.math.cos(radians) * radius).toFloat(),
+                        (kotlin.math.sin(radians) * radius).toFloat()
+                    )
+                    Brush.linearGradient(
+                        colors = listOf(PhantomColors.GhostCyan, PhantomColors.PhantomPurple, PhantomColors.GhostCyan),
+                        start = center - delta,
+                        end = center + delta
+                    )
+                } else if (state == AgentState.ACTING) {
+                    Brush.sweepGradient(
+                        listOf(PhantomColors.GhostCyan, PhantomColors.PhantomPurple, PhantomColors.GhostCyan),
+                        center = center
+                    )
+                } else {
+                    Brush.radialGradient(
+                        listOf(
+                            glow.copy(alpha = if (state == AgentState.IDLE) .22f else .65f),
+                            PhantomColors.PhantomBlack,
+                            PhantomColors.PhantomBlack
+                        ),
+                        center = center,
+                        radius = radius
+                    )
+                }
+                drawCircle(brush = brush, radius = radius, center = center)
+            },
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -150,7 +205,7 @@ private fun ScreenTitle(kicker: String, title: String, subtitle: String? = null)
 }
 
 @Composable
-fun OnboardingScreen(onContinue: () -> Unit) {
+fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
     var name by remember { mutableStateOf("") }
     BoxWithConstraints(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -161,7 +216,7 @@ fun OnboardingScreen(onContinue: () -> Unit) {
         val availableWidth = maxWidth
         Column(Modifier.fillMaxWidth(.88f).widthIn(max=460.dp).padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            PhantomOrb(size = if (availableWidth < 380.dp) 112.dp else 148.dp, state = AgentState.IDLE)
+            PhantomOrb(size = if (availableWidth < 380.dp) 112.dp else 148.dp, state = AgentState.IDLE, modifier = orbModifier)
             PhantomBrandHeader()
             Text("INTELLIGENCE BEYOND THE ORDINARY", style=PhantomType.label, color=PhantomColors.GhostCyan, textAlign=TextAlign.Center)
             GlassCard(Modifier.fillMaxWidth()) {
@@ -236,7 +291,8 @@ fun MainAssistantScreen(
     onPlanCandidate: (String) -> Unit = {},
     onPinMessage: (ChatMessage) -> Unit = {},
     snackbarMessage: String? = null,
-    onSnackbarConsumed: () -> Unit = {}
+    onSnackbarConsumed: () -> Unit = {},
+    orbModifier: Modifier = Modifier
 ) {
     var message by remember { mutableStateOf("") }
     var activePersonaMode by remember { mutableStateOf(PersonaMode.STANDARD) }
@@ -297,14 +353,25 @@ fun MainAssistantScreen(
                             else -> modelStatusLabel
                         }, color=if (voiceState.listening) PhantomColors.GhostCyan else PhantomColors.Muted,fontSize=12.sp)
                     }
-                    PhantomOrb(48.dp,state=orbState,loading=generating || voiceState.transcribing || voiceState.preparing)
+                    PhantomOrb(48.dp,state=orbState,loading=generating || voiceState.transcribing || voiceState.preparing,modifier=orbModifier)
                 }
                 PersonaToggle(activePersonaMode, enabled = !generating && !voiceState.listening && !voiceState.preparing) { activePersonaMode = it }
                 if (voiceState.transcript.isNotBlank()) LiveTranscriptText(voiceState.transcript)
                 if (voiceState.error != null) Text(voiceState.error,Modifier.fillMaxWidth().padding(top=6.dp),color=Color(0xFFFF8585),fontSize=12.sp)
-                LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(top=10.dp,bottom=8.dp),
-                    verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                    items(entries) { item -> ThoughtStreamItem(ThoughtKind.OBSERVATION,item) }
+                val lazyListState = rememberLazyListState()
+                val newestIndex = (entries.size - 1).coerceAtLeast(0)
+                val newestMessageId = entries.lastOrNull()
+                LaunchedEffect(newestMessageId, newestIndex) {
+                    if (entries.isNotEmpty()) lazyListState.animateScrollToItem(newestIndex)
+                }
+                LazyColumn(
+                    state = lazyListState,
+                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top=10.dp,bottom=8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    itemsIndexed(entries, key = { index, _ -> index }) { _, item ->
+                        ThoughtStreamItem(ThoughtKind.OBSERVATION, item)
+                    }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp), modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
                     OutlinedButton(onClick=onOpenMemory,modifier=Modifier.weight(1f)) { Text("MEMORY",fontSize=9.sp) }
@@ -407,7 +474,19 @@ fun PersonaToggle(mode: PersonaMode, enabled: Boolean = true, onModeChange: (Per
 
 @Composable
 fun ThoughtStreamItem(kind: ThoughtKind, text: String) {
-    GlassCard(Modifier.fillMaxWidth()) {
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { revealed = true }
+    val revealOffset by animateDpAsState(
+        targetValue = if (revealed) 0.dp else 4.dp,
+        animationSpec = tween(durationMillis = 150),
+        label = "thought-token-offset"
+    )
+    val revealAlpha by animateFloatAsState(
+        targetValue = if (revealed) 1f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "thought-token-alpha"
+    )
+    GlassCard(Modifier.fillMaxWidth().offset(y = revealOffset).alpha(revealAlpha)) {
         Row(verticalAlignment=Alignment.Top) {
             Text(kind.name,modifier=Modifier.width(94.dp),style=PhantomType.label,color=PhantomColors.GhostCyan)
             Text(text,color=PhantomColors.GhostWhite,style=PhantomType.data,lineHeight=19.sp)

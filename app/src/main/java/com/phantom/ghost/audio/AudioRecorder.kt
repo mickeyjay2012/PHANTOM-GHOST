@@ -9,6 +9,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlin.math.sqrt
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Mono PCM16, 16 kHz capture; 30-second bounded ring buffer. */
@@ -18,6 +22,8 @@ class AudioRecorder(
     private var audio: AudioRecord? = null
     private var job: Job? = null
     private val stopping = AtomicBoolean(false)
+    private val _rmsAmplitude = MutableStateFlow(0f)
+    val rmsAmplitude: StateFlow<Float> = _rmsAmplitude.asStateFlow()
 
     fun start(scope: CoroutineScope, onFrame: suspend (ShortArray) -> Unit) {
         check(job?.isActive != true) { "Microphone is already active." }
@@ -33,6 +39,7 @@ class AudioRecorder(
             "Microphone initialization failed."
         }
         ring.clear()
+        _rmsAmplitude.value = 0f
         stopping.set(false)
         audio = input
         input.startRecording()
@@ -48,12 +55,14 @@ class AudioRecorder(
                     if (count > 0) {
                         val samples = frame.copyOf(count)
                         ring.append(samples)
+                        _rmsAmplitude.value = calculateNormalizedRms(samples)
                         onFrame(samples)
                     }
                 }
             } finally {
                 runCatching { if (input.recordingState == AudioRecord.RECORDSTATE_RECORDING) input.stop() }
                 input.release()
+                _rmsAmplitude.value = 0f
                 if (audio === input) audio = null
             }
         }
@@ -63,6 +72,7 @@ class AudioRecorder(
         stopping.set(true)
         runCatching { audio?.stop() }
         job?.cancelAndJoin()
+        _rmsAmplitude.value = 0f
         job = null
         audio = null
         return ring.snapshot()
@@ -73,6 +83,22 @@ class AudioRecorder(
         runCatching { audio?.stop() }
         job?.cancel()
         audio = null
+        _rmsAmplitude.value = 0f
         ring.clear()
+    }
+
+    private fun calculateNormalizedRms(samples: ShortArray): Float {
+        if (samples.isEmpty()) return 0f
+        var sumSquares = 0.0
+        for (sample in samples) {
+            val normalized = sample / 32768.0
+            sumSquares += normalized * normalized
+        }
+        val rms = sqrt(sumSquares / samples.size)
+        val noiseFloor = 0.008
+        val fullScaleReference = 0.25
+        return ((rms - noiseFloor) / (fullScaleReference - noiseFloor))
+            .coerceIn(0.0, 1.0)
+            .toFloat()
     }
 }
