@@ -28,7 +28,7 @@ class SpeakerEmbeddingEngine(context: Context) {
     @Volatile private var session: OrtSession? = null
 
     suspend fun createEmbedding(audio: ShortArray): FloatArray = withContext(Dispatchers.Default) {
-        require(audio.size >= SAMPLE_RATE * 2) { "Please provide at least two seconds of speech." }
+        require(audio.size >= SAMPLE_RATE / 2) { "Please provide at least half a second of speech." }
         val activeSession = getSession()
         val features = extractFbank(audio)
         val tensor = OnnxTensor.createTensor(
