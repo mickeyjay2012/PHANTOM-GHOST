@@ -111,27 +111,27 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
         if (granted) voiceVm.startListening(pendingPersona)
     }
     var firstRunStage by remember { mutableStateOf(FirstRunStage.CHECK_SESSION) }
-    LaunchedEffect(authRepository) {
-        val accessToken = runCatching { authRepository.currentAccessToken() }.getOrNull()
-        firstRunStage = if (accessToken != null) {
-            if (profileManager.onboardingComplete) FirstRunStage.COMPLETE else FirstRunStage.NAME_GHOST
-        } else FirstRunStage.AUTH
-    }
-    LaunchedEffect(verificationUri) {
-        val uri = verificationUri ?: return@LaunchedEffect
-        val tokenHash = uri.getQueryParameter("token_hash").orEmpty()
-        val type = uri.getQueryParameter("type").orEmpty()
-        when (val result = authRepository.verifyEmailLink(tokenHash, type)) {
-            is com.phantom.ghost.auth.AuthResult.Authenticated -> {
-                firstRunStage = FirstRunStage.NAME_GHOST
+    LaunchedEffect(authRepository, verificationUri) {
+        if (verificationUri != null) {
+            val tokenHash = verificationUri.getQueryParameter("token_hash").orEmpty()
+            val type = verificationUri.getQueryParameter("type").orEmpty()
+            when (val result = authRepository.verifyEmailLink(tokenHash, type)) {
+                is com.phantom.ghost.auth.AuthResult.Authenticated -> {
+                    firstRunStage = FirstRunStage.NAME_GHOST
+                }
+                is com.phantom.ghost.auth.AuthResult.Failure -> {
+                    firstRunStage = FirstRunStage.AUTH
+                    Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+                }
+                com.phantom.ghost.auth.AuthResult.VerificationRequired -> {
+                    firstRunStage = FirstRunStage.AUTH
+                }
             }
-            is com.phantom.ghost.auth.AuthResult.Failure -> {
-                firstRunStage = FirstRunStage.AUTH
-                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
-            }
-            com.phantom.ghost.auth.AuthResult.VerificationRequired -> {
-                firstRunStage = FirstRunStage.AUTH
-            }
+        } else {
+            val accessToken = runCatching { authRepository.currentAccessToken() }.getOrNull()
+            firstRunStage = if (accessToken != null) {
+                if (profileManager.onboardingComplete) FirstRunStage.COMPLETE else FirstRunStage.NAME_GHOST
+            } else FirstRunStage.AUTH
         }
     }
     val setupMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
