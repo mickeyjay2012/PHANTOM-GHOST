@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** Converts the local speaker vector to a compact Room BLOB. */
-class VoiceProfileStore(private val dao: VoiceProfileDao) {
+class VoiceProfileStore(private val dao: VoiceProfileDao, private val crypto: VoiceProfileCrypto = VoiceProfileCrypto()) {
     suspend fun save(profileId: String, vector: FloatArray) {
         require(profileId.isNotBlank())
         require(vector.isNotEmpty() && vector.all { it.isFinite() })
@@ -15,7 +15,7 @@ class VoiceProfileStore(private val dao: VoiceProfileDao) {
         dao.upsert(
             VoiceProfileEntity(
                 localProfileId = profileId,
-                embedding = bytes,
+                embedding = crypto.encrypt(bytes),
                 dimensions = vector.size,
                 modelVersion = MODEL_VERSION,
                 updatedAtMillis = System.currentTimeMillis()
@@ -30,7 +30,9 @@ class VoiceProfileStore(private val dao: VoiceProfileDao) {
             return null // Model changes require fresh enrollment.
         }
         if (row.embedding.size != row.dimensions * Float.SIZE_BYTES) return null
-        val buffer = ByteBuffer.wrap(row.embedding).order(ByteOrder.LITTLE_ENDIAN)
+        val decrypted = runCatching { crypto.decrypt(row.embedding) }.getOrNull() ?: return null
+        if (decrypted.size != row.dimensions * Float.SIZE_BYTES) return null
+        val buffer = ByteBuffer.wrap(decrypted).order(ByteOrder.LITTLE_ENDIAN)
         return FloatArray(row.dimensions) { buffer.float }
     }
 
