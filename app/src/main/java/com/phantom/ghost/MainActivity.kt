@@ -48,6 +48,10 @@ import com.phantom.ghost.model.ModelManager
 import com.phantom.ghost.model.ModelStatus
 import com.phantom.ghost.voice.MainAssistantViewModel
 import com.phantom.ghost.voice.VoiceEnrollmentViewModel
+import com.phantom.ghost.voice.SpeakerEmbeddingEngine
+import com.phantom.ghost.voice.VoiceIsolator
+import com.phantom.ghost.voice.VoiceProfileDatabase
+import com.phantom.ghost.voice.VoiceProfileStore
 import com.phantom.ghost.memory.EmbeddingEngine
 import com.phantom.ghost.memory.LocalMemoryManager
 import com.phantom.ghost.memory.ProfileManager
@@ -90,10 +94,18 @@ class MainActivity : ComponentActivity() {
         val proactiveMonitor = ProactiveMonitor(applicationContext)
         val voiceDirectory = File(getExternalFilesDir(null) ?: filesDir, "voices").apply { mkdirs() }
         val piper = PiperEngine(PiperOnnxBackend(phonemizer = KotlinPhonemizer(applicationContext)))
+        val speakerEngine = SpeakerEmbeddingEngine(applicationContext)
+        val voiceProfileDao = VoiceProfileDatabase.get(applicationContext).voiceProfileDao()
+        val voiceProfileStore = VoiceProfileStore(voiceProfileDao)
+        val voiceIsolator = VoiceIsolator(threshold = 0.85f)
         val voiceVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
+                MainAssistantViewModel(
+                    engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(),
+                    piper, voiceDirectory, memoryManager, speakerEngine, voiceIsolator,
+                    voiceProfileStore, profileManager.localProfileId
+                ) as T
         })[MainAssistantViewModel::class.java]
         val voiceEnrollmentVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
