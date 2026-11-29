@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -114,7 +115,7 @@ fun PhantomOrb(size: Dp = 76.dp, state: AgentState = AgentState.IDLE, loading: B
             .background(
                 if (state == AgentState.ACTING) Brush.sweepGradient(
                     listOf(PhantomColors.GhostCyan, PhantomColors.PhantomPurple, PhantomColors.GhostCyan),
-                    center = androidx.compose.ui.geometry.Offset(size.toPxSafe() * phase, size.toPxSafe() * phase)
+                    center = androidx.compose.ui.geometry.Offset.Zero
                 ) else Brush.radialGradient(
                     listOf(glow.copy(alpha = if (state == AgentState.IDLE) .22f else .65f),
                         PhantomColors.PhantomBlack, PhantomColors.PhantomBlack)
