@@ -1,5 +1,11 @@
 package com.phantom.ghost.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -179,15 +185,23 @@ fun OnboardingScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-fun VoiceprintEnrollmentScreen(onStart: () -> Unit) {
+fun VoiceprintEnrollmentScreen(
+    viewModel: com.phantom.ghost.voice.VoiceEnrollmentViewModel,
+    onStart: () -> Unit
+) {
+    val context = LocalContext.current
+    val ui by viewModel.ui.collectAsState()
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) viewModel.startEnrollment() }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
             .verticalScroll(rememberScrollState()).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         PhantomBrandHeader(compact = true)
-        ScreenTitle("VOICE / INPUT", "Voice enrollment", "Set up voice input for conversations with Ghost.")
+        ScreenTitle("VOICE / LOCAL PROFILE", "Voice Lock setup", "Optional, on-device speaker matching. It is not account security.")
         Box(Modifier.size(184.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(PhantomColors.GhostCyan.copy(alpha = .18f), style = Stroke(width = 5.dp.toPx()))
@@ -197,13 +211,52 @@ fun VoiceprintEnrollmentScreen(onStart: () -> Unit) {
             WaveformIcon(Modifier.size(116.dp))
         }
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("MICROPHONE ACCESS", style = PhantomType.label, color = PhantomColors.GhostCyan)
-            Text(
-                "Voice input is used only when you choose to speak. Speaker recognition and voiceprint enrollment are not enabled in this build, and this screen does not record or upload a voice sample.",
-                color = PhantomColors.Muted, fontSize = 12.sp
-            )
+            Text("MASTER PHRASE", style = PhantomType.label, color = PhantomColors.GhostCyan)
+            Spacer(Modifier.height(8.dp))
+            Text("“I am the owner of this device. My ghost is ready to serve.”",
+                color = PhantomColors.GhostWhite, style = PhantomType.data)
+            Spacer(Modifier.height(12.dp))
+            Text("Record this phrase three times. Each sample lasts 10 seconds. The speaker vector is encrypted on this device.",
+                color = PhantomColors.Muted, fontSize = 12.sp)
         }
-        PhantomButton("CONTINUE TO VOICE INPUT", Modifier.fillMaxWidth(), onClick = onStart)
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text("ENROLLMENT PROGRESS", style = PhantomType.label, color = PhantomColors.GhostCyan)
+            Text("${ui.completedSamples} / 3 SAMPLES", color = PhantomColors.GhostWhite, style = PhantomType.data)
+            LinearProgressIndicator(
+                progress = { ui.completedSamples / 3f },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                color = PhantomColors.GhostCyan,
+                trackColor = PhantomColors.GhostCyan.copy(alpha = .12f)
+            )
+            if (ui.isRecording) Text("RECORDING SAMPLE ${ui.completedSamples + 1} · KEEP SPEAKING",
+                color = PhantomColors.GhostCyan, style = PhantomType.label)
+            ui.error?.let { Text(it, color = PhantomColors.AlertRed, fontSize = 12.sp) }
+            if (ui.isActive) {
+                Spacer(Modifier.height(8.dp))
+                VoiceLockBadge(active = true)
+            }
+        }
+        if (ui.isActive) {
+            PhantomButton("CONTINUE TO MAIN ASSISTANT", Modifier.fillMaxWidth(), onClick = onStart)
+            OutlinedButton(onClick = viewModel::removeEnrollment, modifier = Modifier.fillMaxWidth()) {
+                Text("REMOVE LOCAL VOICE PROFILE", color = PhantomColors.Muted)
+            }
+        } else {
+            PhantomButton(
+                if (ui.isRecording) "RECORDING…" else "START 3-SAMPLE ENROLLMENT",
+                Modifier.fillMaxWidth(), enabled = !ui.isRecording,
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        viewModel.startEnrollment()
+                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            )
+            OutlinedButton(onClick = onStart, modifier = Modifier.fillMaxWidth(), enabled = !ui.isRecording) {
+                Text("SKIP VOICE LOCK", color = PhantomColors.Muted)
+            }
+        }
+        Text("Voice matching can make mistakes and can be imitated. Keep normal device/account protections enabled.",
+            color = PhantomColors.Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
     }
 }
 
