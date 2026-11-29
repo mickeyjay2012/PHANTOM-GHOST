@@ -12,9 +12,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** The PHANTOM GHOST dark-only brand palette. */
 object PhantomColors {
     val PhantomBlack = Color(0xFF0A0A0A)
     val PhantomCharcoal = Color(0xFF121212)
@@ -24,7 +26,7 @@ object PhantomColors {
     val SoftWhite = GhostWhite
     val AlertRed = Color(0xFFFF4D5E)
     val Muted = Color(0xFF8B929D)
-    val Glass = Color.White.copy(alpha = 0.07f)
+    val Glass = Color.White.copy(alpha = 0.10f)
 }
 
 object PhantomShapes {
@@ -33,20 +35,54 @@ object PhantomShapes {
     val Input = RoundedCornerShape(24.dp)
 }
 
+/**
+ * Uses platform font fallbacks until the licensed Inter and JetBrains Mono font files
+ * are bundled in res/font. Call sites are already separated by intended use.
+ */
 object PhantomType {
-    // Uses system fallbacks; bundled Inter/JetBrains Mono fonts can be added without changing call sites.
     val PhantomMono = FontFamily.Monospace
     val PhantomSans = FontFamily.SansSerif
-    val label = TextStyle(fontFamily = PhantomMono, fontSize = 10.sp, letterSpacing = 1.2.sp)
+    val label = TextStyle(
+        fontFamily = PhantomMono,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 1.2.sp
+    )
+    val heading = TextStyle(
+        fontFamily = PhantomSans,
+        fontSize = 24.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.1.sp
+    )
+    val data = TextStyle(
+        fontFamily = PhantomMono,
+        fontSize = 12.sp,
+        letterSpacing = 0.15.sp
+    )
 }
 
 fun Modifier.glassCard() = this
-    .shadow(8.dp, PhantomShapes.Card, clip = false)
-    .background(Color.White.copy(alpha = 0.10f), PhantomShapes.Card)
-    .border(1.dp, PhantomColors.GhostCyan.copy(alpha = 0.30f), PhantomShapes.Card)
+    .shadow(14.dp, PhantomShapes.Card, clip = false,
+        ambientColor = PhantomColors.GhostCyan.copy(alpha = 0.10f),
+        spotColor = PhantomColors.PhantomPurple.copy(alpha = 0.08f))
+    .background(
+        Brush.linearGradient(
+            listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.045f))
+        ),
+        PhantomShapes.Card
+    )
+    .border(1.dp, PhantomColors.GhostCyan.copy(alpha = 0.72f), PhantomShapes.Card)
 
-fun Modifier.glowEffect(color: Color = PhantomColors.GhostCyan, radius: androidx.compose.ui.unit.Dp = 14.dp) =
-    this.shadow(radius, RoundedCornerShape(50), ambientColor = color.copy(alpha = 0.55f), spotColor = color.copy(alpha = 0.75f))
+fun Modifier.glowEffect(
+    color: Color = PhantomColors.GhostCyan,
+    radius: androidx.compose.ui.unit.Dp = 14.dp
+) = this.shadow(
+    radius,
+    RoundedCornerShape(50),
+    clip = false,
+    ambientColor = color.copy(alpha = 0.55f),
+    spotColor = color.copy(alpha = 0.75f)
+)
 
 @Composable
 fun PhantomDesignSystem(content: @Composable () -> Unit) {
@@ -63,7 +99,8 @@ fun PhantomDesignSystem(content: @Composable () -> Unit) {
         typography = MaterialTheme.typography.copy(
             bodyLarge = MaterialTheme.typography.bodyLarge.copy(fontFamily = PhantomType.PhantomSans),
             bodyMedium = MaterialTheme.typography.bodyMedium.copy(fontFamily = PhantomType.PhantomSans),
-            titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = PhantomType.PhantomSans)
+            titleLarge = MaterialTheme.typography.titleLarge.copy(fontFamily = PhantomType.PhantomSans),
+            labelSmall = MaterialTheme.typography.labelSmall.copy(fontFamily = PhantomType.PhantomMono)
         ),
         content = content
     )
