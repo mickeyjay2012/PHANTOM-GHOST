@@ -3,6 +3,9 @@ package com.phantom.ghost
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -51,8 +54,21 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 class MainActivity : ComponentActivity() {
+    private var incomingVerificationUri by mutableStateOf<Uri?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        incomingVerificationUri = intent.data?.takeIf {
+            it.scheme == "phantomghost" && it.host == "verify"
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        incomingVerificationUri = intent?.data?.takeIf {
+            it.scheme == "phantomghost" && it.host == "verify"
+        }
         val profileManager = ProfileManager(applicationContext)
         val sessionManager = SessionManager(applicationContext)
         val authRepository = SupabaseAuthRepository(sessionManager)
@@ -77,12 +93,12 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
         })[MainAssistantViewModel::class.java]
-        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager) }
+        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, incomingVerificationUri) }
     }
 }
 
 @Composable
-private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager) {
+private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, verificationUri: Uri?) {
     val context = LocalContext.current
     val modelStatus by modelManager.modelState.collectAsState()
     val downloadProgress by modelManager.downloadProgress.collectAsState()
@@ -99,6 +115,23 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
         firstRunStage = if (accessToken != null) {
             if (profileManager.onboardingComplete) FirstRunStage.COMPLETE else FirstRunStage.NAME_GHOST
         } else FirstRunStage.AUTH
+    }
+    LaunchedEffect(verificationUri) {
+        val uri = verificationUri ?: return@LaunchedEffect
+        val tokenHash = uri.getQueryParameter("token_hash").orEmpty()
+        val type = uri.getQueryParameter("type").orEmpty()
+        when (val result = authRepository.verifyEmailLink(tokenHash, type)) {
+            is com.phantom.ghost.auth.AuthResult.Authenticated -> {
+                firstRunStage = FirstRunStage.NAME_GHOST
+            }
+            is com.phantom.ghost.auth.AuthResult.Failure -> {
+                firstRunStage = FirstRunStage.AUTH
+                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+            }
+            com.phantom.ghost.auth.AuthResult.VerificationRequired -> {
+                firstRunStage = FirstRunStage.AUTH
+            }
+        }
     }
     val setupMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         profileManager.voiceInputEnabled = granted
