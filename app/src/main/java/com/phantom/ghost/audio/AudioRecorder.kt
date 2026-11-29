@@ -3,6 +3,8 @@ package com.phantom.ghost.audio
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.util.Log
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,6 +47,7 @@ class AudioRecorder(
         input.startRecording()
         job = scope.launch(Dispatchers.IO) {
             val frame = ShortArray(320)
+            var lastRmsLogAt = 0L
             try {
                 while (isActive && !stopping.get()) {
                     val count = input.read(frame, 0, frame.size, AudioRecord.READ_BLOCKING)
@@ -56,6 +59,11 @@ class AudioRecorder(
                         val samples = frame.copyOf(count)
                         ring.append(samples)
                         _rmsAmplitude.value = calculateNormalizedRms(samples)
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastRmsLogAt >= 500L) {
+                            Log.d("AudioRecorder", "rmsAmplitude=" + _rmsAmplitude.value)
+                            lastRmsLogAt = now
+                        }
                         onFrame(samples)
                     }
                 }
