@@ -229,7 +229,10 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             onContinue = { screen=PhantomScreen.VOICE },
                             orbModifier = orbSharedModifier
                         )
-                        PhantomScreen.VOICE -> VoiceprintEnrollmentScreen { screen=PhantomScreen.ASSISTANT }
+                        PhantomScreen.VOICE -> VoiceprintEnrollmentScreen(
+                            onStart = { screen=PhantomScreen.ASSISTANT },
+                            orbModifier = orbSharedModifier
+                        )
                         PhantomScreen.ASSISTANT -> MainAssistantScreen(
                             onConfirmAction={showAction=true},
                             orbModifier = orbSharedModifier,
