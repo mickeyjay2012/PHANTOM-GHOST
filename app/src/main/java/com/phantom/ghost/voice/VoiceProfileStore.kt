@@ -10,7 +10,7 @@ class VoiceProfileStore(private val dao: VoiceProfileDao, private val crypto: Vo
         require(vector.isNotEmpty() && vector.all { it.isFinite() })
         val bytes = ByteBuffer.allocate(vector.size * Float.SIZE_BYTES)
             .order(ByteOrder.LITTLE_ENDIAN)
-            .also { buffer -> vector.forEach(buffer::putFloat) }
+            .also { buffer -> vector.forEach { value -> buffer.putFloat(value) } }
             .array()
         dao.upsert(
             VoiceProfileEntity(
@@ -29,7 +29,6 @@ class VoiceProfileStore(private val dao: VoiceProfileDao, private val crypto: Vo
             dao.delete(profileId)
             return null // Model changes require fresh enrollment.
         }
-        if (row.embedding.size != row.dimensions * Float.SIZE_BYTES) return null
         val decrypted = runCatching { crypto.decrypt(row.embedding) }.getOrNull() ?: return null
         if (decrypted.size != row.dimensions * Float.SIZE_BYTES) return null
         val buffer = ByteBuffer.wrap(decrypted).order(ByteOrder.LITTLE_ENDIAN)
