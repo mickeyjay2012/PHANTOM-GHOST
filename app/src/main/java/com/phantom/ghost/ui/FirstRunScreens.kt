@@ -7,6 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +45,12 @@ fun GhostNameSetupScreen(onContinue: (String) -> Unit) {
     ) {
         PhantomOrb(132.dp)
         Spacer(Modifier.height(24.dp))
-        PhantomBrandHeader()
+        Image(
+            painter = painterResource(com.phantom.ghost.R.drawable.phantom_wordmark),
+            contentDescription = "PHANTOM GHOST official logo",
+            modifier = Modifier.fillMaxWidth().height(150.dp),
+            contentScale = ContentScale.Fit
+        )
         Spacer(Modifier.height(16.dp))
         SetupScreenTitle("IDENTITY / PERSONALIZATION", "Name your Ghost", "Choose the name you want your assistant to use.")
         Spacer(Modifier.height(20.dp))
