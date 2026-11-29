@@ -7,6 +7,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,13 +43,13 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 enum class PhantomScreen { ONBOARDING, VOICE, ASSISTANT, MEMORY, MODELS, SETTINGS }
-enum class AgentState { IDLE, LISTENING, ACTING }
+enum class AgentState { IDLE, LISTENING, THINKING, ACTING }
 enum class ThoughtKind { THOUGHT, ACTION, OBSERVATION }
 
 @Composable
 fun PhantomBrandHeader(compact: Boolean = false) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-        PhantomMark(Modifier.size(if (compact) 34.dp else 46.dp))
+        Image(painterResource(com.phantom.ghost.R.drawable.phantom_emblem), contentDescription = "PHANTOM GHOST emblem", modifier = Modifier.size(if (compact) 38.dp else 52.dp), contentScale = ContentScale.Fit)
         Spacer(Modifier.width(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("PHANTOM", color = PhantomColors.GhostWhite, fontSize = if (compact) 16.sp else 21.sp,
@@ -77,18 +80,54 @@ fun PhantomMark(modifier: Modifier = Modifier) {
 
 @Composable
 fun PhantomOrb(size: Dp = 76.dp, state: AgentState = AgentState.IDLE, loading: Boolean = false) {
-    val transition = rememberInfiniteTransition(label = "orb")
-    val pulse by transition.animateFloat(0.82f, 1.08f,
-        infiniteRepeatable(tween(if (state == AgentState.LISTENING) 420 else 1450, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulse")
-    val color = when (state) {
+    val transition = rememberInfiniteTransition(label = "phantom-orb")
+    val pulse by transition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = if (state == AgentState.LISTENING) 1.12f else 1.045f,
+        animationSpec = infiniteRepeatable(
+            tween(
+                durationMillis = when (state) {
+                    AgentState.LISTENING -> 430
+                    AgentState.THINKING -> 1750
+                    AgentState.ACTING -> 780
+                    AgentState.IDLE -> 2400
+                },
+                easing = FastOutSlowInEasing
+            ),
+            RepeatMode.Reverse
+        ),
+        label = "orb-pulse"
+    )
+    val phase by transition.animateFloat(0f, 1f,
+        infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Restart),
+        label = "orb-gradient"
+    )
+    val glow = when (state) {
         AgentState.LISTENING -> PhantomColors.GhostCyan
-        AgentState.ACTING -> PhantomColors.PhantomPurple
-        AgentState.IDLE -> Color(0xFF242B35)
+        AgentState.THINKING -> PhantomColors.PhantomPurple
+        AgentState.ACTING -> PhantomColors.GhostCyan
+        AgentState.IDLE -> PhantomColors.PhantomPurple.copy(alpha = .42f)
     }
-    Box(Modifier.size(size).alpha(if (loading || state == AgentState.LISTENING) pulse else 1f).glowEffect(color, 18.dp)
-        .clip(CircleShape).background(Brush.radialGradient(listOf(color.copy(alpha=.95f), color.copy(alpha=.12f), PhantomColors.PhantomBlack))),
-        contentAlignment = Alignment.Center) {
-        PhantomMark(Modifier.fillMaxSize(.68f))
+    Box(
+        Modifier.size(size).scale(pulse).glowEffect(glow, if (state == AgentState.IDLE) 10.dp else 22.dp)
+            .clip(CircleShape)
+            .background(
+                if (state == AgentState.ACTING) Brush.sweepGradient(
+                    listOf(PhantomColors.GhostCyan, PhantomColors.PhantomPurple, PhantomColors.GhostCyan),
+                    center = androidx.compose.ui.geometry.Offset(size.toPxSafe() * phase, size.toPxSafe() * phase)
+                ) else Brush.radialGradient(
+                    listOf(glow.copy(alpha = if (state == AgentState.IDLE) .22f else .65f),
+                        PhantomColors.PhantomBlack, PhantomColors.PhantomBlack)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(com.phantom.ghost.R.drawable.phantom_emblem),
+            contentDescription = "PHANTOM GHOST orb",
+            modifier = Modifier.fillMaxSize(.88f),
+            contentScale = ContentScale.Fit
+        )
     }
 }
 
@@ -118,11 +157,11 @@ fun OnboardingScreen(onContinue: () -> Unit) {
         val availableWidth = maxWidth
         Column(Modifier.fillMaxWidth(.88f).widthIn(max=460.dp).padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
-            PhantomOrb(size = if (availableWidth < 380.dp) 112.dp else 148.dp)
+            PhantomOrb(size = if (availableWidth < 380.dp) 112.dp else 148.dp, state = AgentState.IDLE)
             PhantomBrandHeader()
             Text("INTELLIGENCE BEYOND THE ORDINARY", style=PhantomType.label, color=PhantomColors.GhostCyan, textAlign=TextAlign.Center)
             GlassCard(Modifier.fillMaxWidth()) {
-                Text("PERSONALIZE YOUR ASSISTANT", style=PhantomType.label, color=PhantomColors.PhantomPurple)
+                Text("NAME YOUR GHOST", style=PhantomType.label, color=PhantomColors.PhantomPurple)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(value=name, onValueChange={name=it}, modifier=Modifier.fillMaxWidth(),
                     placeholder={Text("Name your Ghost…", color=PhantomColors.Muted)}, singleLine=true,
@@ -237,7 +276,7 @@ fun MainAssistantScreen(
                 }
                 val orbState = when {
                     voiceState.listening -> AgentState.LISTENING
-                    generating || voiceState.transcribing || voiceState.preparing -> AgentState.ACTING
+                    generating || voiceState.transcribing || voiceState.preparing -> AgentState.THINKING
                     else -> state
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -365,7 +404,7 @@ fun ThoughtStreamItem(kind: ThoughtKind, text: String) {
     GlassCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment=Alignment.Top) {
             Text(kind.name,modifier=Modifier.width(94.dp),style=PhantomType.label,color=PhantomColors.GhostCyan)
-            Text(text,color=PhantomColors.GhostWhite,fontSize=13.sp,lineHeight=19.sp)
+            Text(text,color=PhantomColors.GhostWhite,style=PhantomType.data,lineHeight=19.sp)
         }
     }
 }
@@ -392,8 +431,8 @@ fun MemoryProfileScreen() {
     LazyColumn(Modifier.fillMaxSize().padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         item { ScreenTitle("PERSONAL DATA","Memory & profile","Your local assistant workspace.") }
         item { GlassCard(Modifier.fillMaxWidth()) {
-            Row(verticalAlignment=Alignment.CenterVertically) { PhantomMark(Modifier.size(58.dp)); Spacer(Modifier.width(14.dp))
-                Column { Text("GHOST PROFILE",style=PhantomType.label,color=PhantomColors.GhostCyan); Text("Local profile",fontSize=19.sp,color=PhantomColors.GhostWhite) } }
+            Row(verticalAlignment=Alignment.CenterVertically) { Image(painterResource(com.phantom.ghost.R.drawable.phantom_emblem), contentDescription = "Ghost avatar", modifier = Modifier.size(64.dp), contentScale = ContentScale.Fit); Spacer(Modifier.width(14.dp))
+                Column { Text("GHOST PROFILE",style=PhantomType.label,color=PhantomColors.GhostCyan); Text("Your Phantom identity",fontSize=19.sp,color=PhantomColors.GhostWhite) } }
         } }
         item { MemoryGraph(Modifier.fillMaxWidth().height(150.dp)) }
         item { Text("RECENT MEMORY",style=PhantomType.label,color=PhantomColors.PhantomPurple) }
