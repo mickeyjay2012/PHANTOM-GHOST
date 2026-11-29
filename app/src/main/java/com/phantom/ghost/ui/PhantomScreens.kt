@@ -44,6 +44,7 @@ import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.ai.ChatMessage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class PhantomScreen { ONBOARDING, VOICE, ASSISTANT, MEMORY, MODELS, SETTINGS }
@@ -491,15 +492,25 @@ fun ModelManagerScreen(
 ) {
     var context by remember { mutableFloatStateOf(1024f) }
     val androidContext = LocalContext.current
-    val memoryInfo = remember { ActivityManager.MemoryInfo() }
     val activityManager = remember {
         androidContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     }
-    activityManager.getMemoryInfo(memoryInfo)
-    val totalRamGb = memoryInfo.totalMem / (1024f * 1024f * 1024f)
-    val usedRamGb = (memoryInfo.totalMem - memoryInfo.availMem) / (1024f * 1024f * 1024f)
-    val ramFraction = if (memoryInfo.totalMem > 0L) {
-        ((memoryInfo.totalMem - memoryInfo.availMem).toFloat() / memoryInfo.totalMem).coerceIn(0f, 1f)
+    var totalRamBytes by remember { mutableLongStateOf(0L) }
+    var availableRamBytes by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(activityManager) {
+        while (true) {
+            val latest = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(latest)
+            totalRamBytes = latest.totalMem
+            availableRamBytes = latest.availMem
+            delay(5_000)
+        }
+    }
+    val totalRamGb = totalRamBytes / (1024f * 1024f * 1024f)
+    val availableRamGb = availableRamBytes / (1024f * 1024f * 1024f)
+    val usedRamGb = ((totalRamBytes - availableRamBytes).coerceAtLeast(0L)) / (1024f * 1024f * 1024f)
+    val ramFraction = if (totalRamBytes > 0L) {
+        ((totalRamBytes - availableRamBytes).toFloat() / totalRamBytes).coerceIn(0f, 1f)
     } else 0f
     val statusText = when (status) {
         com.phantom.ghost.model.ModelStatus.NOT_FOUND -> "NOT FOUND"
@@ -524,7 +535,7 @@ fun ModelManagerScreen(
                 color = if (ramFraction > .85f) PhantomColors.PhantomPurple else PhantomColors.GhostCyan,
                 trackColor = PhantomColors.GhostCyan.copy(alpha = .12f)
             )
-            Text("Live Android memory estimate · available RAM %.1f GB".format(memoryInfo.availMem / (1024f * 1024f * 1024f)),
+            Text("Live Android memory estimate · available RAM %.1f GB".format(availableRamGb),
                 fontSize = 11.sp, color = PhantomColors.Muted)
         }
         GlassCard(Modifier.fillMaxWidth()) {
