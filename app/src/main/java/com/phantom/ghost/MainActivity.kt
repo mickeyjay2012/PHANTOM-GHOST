@@ -154,7 +154,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     }
     val setupMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         profileManager.voiceInputEnabled = granted
-        firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
+        firstRunStage = if (granted) FirstRunStage.VOICE_LOCK else FirstRunStage.ALWAYS_AVAILABLE
     }
     val proactivePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val calendarGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -205,11 +205,14 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 onEnableVoiceInput = {
                                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                         profileManager.voiceInputEnabled = true
-                                        firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
+                                        firstRunStage = FirstRunStage.VOICE_LOCK
                                     } else setupMicPermission.launch(Manifest.permission.RECORD_AUDIO)
                                 },
                                 onSkip = { profileManager.voiceInputEnabled = false; firstRunStage = FirstRunStage.ALWAYS_AVAILABLE }
                             )
+                            FirstRunStage.VOICE_LOCK -> VoiceprintEnrollmentScreen(voiceEnrollmentVm) {
+                                firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
+                            }
                             FirstRunStage.ALWAYS_AVAILABLE -> AlwaysAvailableSetupScreen { requested ->
                                 profileManager.handsFreeRequested = requested
                                 firstRunStage = FirstRunStage.PERSONALIZE
@@ -346,5 +349,5 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
 }
 
 private enum class FirstRunStage {
-    CHECK_SESSION, AUTH, NAME_GHOST, LOGO_REVEAL, VOICE_SETUP, ALWAYS_AVAILABLE, PERSONALIZE, COMPLETE
+    CHECK_SESSION, AUTH, NAME_GHOST, LOGO_REVEAL, VOICE_SETUP, VOICE_LOCK, ALWAYS_AVAILABLE, PERSONALIZE, COMPLETE
 }
