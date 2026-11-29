@@ -233,7 +233,7 @@ fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
 }
 
 @Composable
-fun VoiceprintEnrollmentScreen(onStart: () -> Unit) {
+fun VoiceprintEnrollmentScreen(onStart: () -> Unit, orbModifier: Modifier = Modifier) {
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
             .verticalScroll(rememberScrollState()).padding(22.dp),
@@ -242,7 +242,7 @@ fun VoiceprintEnrollmentScreen(onStart: () -> Unit) {
     ) {
         PhantomBrandHeader(compact = true)
         ScreenTitle("VOICE / INPUT", "Voice enrollment", "Set up voice input for conversations with Ghost.")
-        Box(Modifier.size(184.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(184.dp).then(orbModifier), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(PhantomColors.GhostCyan.copy(alpha = .18f), style = Stroke(width = 5.dp.toPx()))
                 drawCircle(PhantomColors.PhantomPurple.copy(alpha = .55f), radius = size.minDimension * .43f,
