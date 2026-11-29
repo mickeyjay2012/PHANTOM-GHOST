@@ -18,8 +18,10 @@ sealed interface AuthResult {
 }
 
 interface AuthRepository {
-    suspend fun signUp(email: String, password: String): AuthResult
-    suspend fun verifyEmail(email: String, sixDigitCode: String): AuthResult
+    suspend fun signUp(email: String, password: String, fullName: String, username: String): AuthResult
+    suspend fun verifyEmail(email: String, sixDigitCode: String, fullName: String, username: String): AuthResult
+    suspend fun verifyEmailLink(tokenHash: String, type: String): AuthResult
+    suspend fun resendVerification(email: String): AuthResult
     suspend fun signIn(email: String, password: String): AuthResult
     suspend fun currentAccessToken(): String?
     suspend fun signOut()
@@ -31,24 +33,31 @@ class SupabaseAuthRepository(
     private val baseUrl: String = BuildConfig.SUPABASE_URL,
     private val anonKey: String = BuildConfig.SUPABASE_ANON_KEY,
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build(),
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .callTimeout(30, TimeUnit.SECONDS)
+        .build(),
     private val now: () -> Long = System::currentTimeMillis
 ) : AuthRepository {
     private val mediaType = "application/json; charset=utf-8".toMediaType()
     private fun configured() = baseUrl.startsWith("https://") && anonKey.isNotBlank()
 
-    override suspend fun signUp(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
+    override suspend fun signUp(email: String, password: String, fullName: String, username: String): AuthResult = withContext(Dispatchers.IO) {
         if (!configured()) return@withContext AuthResult.Failure("NOT_CONFIGURED", "Configure SUPABASE_URL and SUPABASE_ANON_KEY.")
         if (!validEmail(email)) return@withContext AuthResult.Failure("INVALID_EMAIL", "Enter a valid email address.")
         if (password.length < 10) return@withContext AuthResult.Failure("WEAK_PASSWORD", "Use at least 10 characters.")
-        val (status, body) = request("POST", "/auth/v1/signup", JSONObject().put("email", email.trim()).put("password", password))
+        if (fullName.isBlank() || fullName.length > 80) return@withContext AuthResult.Failure("INVALID_NAME", "Enter your full name.")
+        if (!username.matches(Regex("^[A-Za-z0-9_]{3,24}$"))) return@withContext AuthResult.Failure("INVALID_USERNAME", "Username must be 3–24 characters using letters, numbers or underscores.")
+        val metadata = JSONObject().put("full_name", fullName.trim()).put("username", username.lowercase())
+        val payload = JSONObject().put("email", email.trim()).put("password", password).put("data", metadata)
+        val (status, body) = request("POST", "/auth/v1/signup", payload)
         if (status in 200..299) {
             if (body.optString("access_token").isNotBlank()) AuthResult.Authenticated(storeSession(body))
             else AuthResult.VerificationRequired
         } else mapError(status, body)
     }
 
-    override suspend fun verifyEmail(email: String, sixDigitCode: String): AuthResult = withContext(Dispatchers.IO) {
+    override suspend fun verifyEmail(email: String, sixDigitCode: String, fullName: String, username: String): AuthResult = withContext(Dispatchers.IO) {
         if (!sixDigitCode.matches(Regex("^\\d{6}$"))) {
             return@withContext AuthResult.Failure("INVALID_VERIFICATION_CODE", "The code must contain exactly six digits.")
         }
@@ -57,6 +66,28 @@ class SupabaseAuthRepository(
         if (status in 200..299 && body.optString("access_token").isNotBlank()) {
             AuthResult.Authenticated(storeSession(body))
         } else mapError(status, body)
+    }
+
+    override suspend fun verifyEmailLink(tokenHash: String, type: String): AuthResult = withContext(Dispatchers.IO) {
+        if (tokenHash.isBlank() || tokenHash.length > 512) {
+            return@withContext AuthResult.Failure("INVALID_LINK", "The verification link is incomplete or invalid.")
+        }
+        // Supabase confirmation links redirect token_hash + type; they do not provide a raw session token.
+        if (type !in setOf("signup", "email", "magiclink", "invite", "recovery", "email_change")) {
+            return@withContext AuthResult.Failure("INVALID_LINK", "Unsupported verification link type.")
+        }
+        val payload = JSONObject().put("type", type).put("token_hash", tokenHash)
+        val (status, body) = request("POST", "/auth/v1/verify", payload)
+        if (status in 200..299 && body.optString("access_token").isNotBlank()) {
+            AuthResult.Authenticated(storeSession(body))
+        } else mapError(status, body)
+    }
+
+    override suspend fun resendVerification(email: String): AuthResult = withContext(Dispatchers.IO) {
+        if (!validEmail(email)) return@withContext AuthResult.Failure("INVALID_EMAIL", "Enter a valid email address.")
+        val payload = JSONObject().put("type", "signup").put("email", email.trim())
+        val (status, body) = request("POST", "/auth/v1/resend", payload)
+        if (status in 200..299) AuthResult.VerificationRequired else mapError(status, body)
     }
 
     override suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
@@ -68,17 +99,17 @@ class SupabaseAuthRepository(
     }
 
     override suspend fun currentAccessToken(): String? = withContext(Dispatchers.IO) {
-        val old = sessions.load() ?: return@withContext null
-        if (old.expiresAtMillis > now() + 60_000L) return@withContext old.accessToken
-        val (status, body) = request(
-            "POST", "/auth/v1/token?grant_type=refresh_token",
-            JSONObject().put("refresh_token", old.refreshToken)
-        )
-        if (status in 200..299 && body.optString("access_token").isNotBlank()) {
-            storeSession(body).accessToken
-        } else {
-            sessions.clear()
-            null
+        sessions.getValidAccessToken { old ->
+            val (status, body) = request(
+                "POST", "/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", old.refreshToken)
+            )
+            if (status in 200..299 && body.optString("access_token").isNotBlank()) {
+                storeSession(body)
+            } else {
+                if (status in 400..499) sessions.clear()
+                null
+            }
         }
     }
 
@@ -102,6 +133,10 @@ class SupabaseAuthRepository(
                 response.code to (runCatching { JSONObject(text) }
                     .getOrElse { JSONObject().put("message", text.take(400)) })
             }
+        } catch (error: java.io.InterruptedIOException) {
+            -2 to JSONObject().put("message", "The authentication request exceeded its 30-second deadline.")
+        } catch (error: java.net.UnknownHostException) {
+            -3 to JSONObject().put("message", "No internet connection or DNS is unavailable.")
         } catch (error: IOException) {
             -1 to JSONObject().put("message", error.message ?: "Network error.")
         }
@@ -128,7 +163,11 @@ class SupabaseAuthRepository(
             status == 422 || "already registered" in lower || "already exists" in lower -> "USER_ALREADY_EXISTS"
             status == 401 || "invalid jwt" in lower || "invalid login credentials" in lower -> "INVALID_JWT_OR_CREDENTIALS"
             "email not confirmed" in lower -> "EMAIL_NOT_VERIFIED"
+            status == -2 -> "NETWORK_TIMEOUT"
+            status == -3 -> "NO_INTERNET"
             status == -1 -> "NETWORK_ERROR"
+            status == 400 && ("invalid" in lower || "token" in lower || "otp" in lower) -> "INVALID_CODE"
+            status >= 500 -> "SERVER_ERROR"
             else -> "AUTH_ERROR"
         }
         return AuthResult.Failure(code, message)

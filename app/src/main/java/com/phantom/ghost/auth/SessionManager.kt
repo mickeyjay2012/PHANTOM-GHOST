@@ -58,6 +58,31 @@ class SessionManager(context: Context) {
         null
     }
 
+    /**
+     * Returns a token with more than 60 seconds remaining, otherwise refreshes it.
+     * The caller supplies the network refresh operation so this storage class stays API-agnostic.
+     */
+    suspend fun getValidAccessToken(
+        refreshSession: suspend (AuthSession) -> AuthSession?
+    ): String? {
+        val current = load() ?: return null
+        val expiry = jwtExpiryMillis(current.accessToken) ?: current.expiresAtMillis
+        if (expiry > System.currentTimeMillis() + 60_000L) return current.accessToken
+        val refreshed = refreshSession(current) ?: return null
+        save(refreshed)
+        return refreshed.accessToken
+    }
+
+    private fun jwtExpiryMillis(token: String): Long? = runCatching {
+        val parts = token.split(".")
+        require(parts.size == 3)
+        val payload = Base64.decode(
+            parts[1],
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        JSONObject(String(payload, Charsets.UTF_8)).getLong("exp") * 1000L
+    }.getOrNull()
+
     @Synchronized fun clear() { preferences.edit().remove("session").apply() }
 
     private fun getKey(): SecretKey {
