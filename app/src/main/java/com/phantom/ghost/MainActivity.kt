@@ -26,6 +26,7 @@ import com.phantom.ghost.ui.*
 import com.phantom.ghost.auth.AuthFlowScreen
 import com.phantom.ghost.auth.SessionManager
 import com.phantom.ghost.auth.SupabaseAuthRepository
+import com.phantom.ghost.auth.ProfileSyncService
 import com.phantom.ghost.auth.AuthRepository
 import com.phantom.ghost.actions.ActionConfirmationOverlay
 import com.phantom.ghost.actions.ActionExecutor
@@ -93,12 +94,12 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
         })[MainAssistantViewModel::class.java]
-        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, incomingVerificationUri) }
+        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
     }
 }
 
 @Composable
-private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, verificationUri: Uri?) {
+private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
     val context = LocalContext.current
     val modelStatus by modelManager.modelState.collectAsState()
     val downloadProgress by modelManager.downloadProgress.collectAsState()
@@ -160,6 +161,25 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             FirstRunStage.NAME_GHOST -> GhostNameSetupScreen { name ->
                                 profileManager.ghostName = name
                                 engine.updateGhostName(name)
+                                // Profile sync intentionally happens only after the Ghost name is submitted.
+                                scope.launch {
+                                    val localSession = sessionManager.load()
+                                    val accessToken = authRepository.currentAccessToken()
+                                    if (localSession == null || accessToken.isNullOrBlank()) {
+                                        Toast.makeText(context, "Ghost saved on this device. Sign in again to sync your profile.", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        val sync = profileSyncService.upsertProfile(
+                                            userId = localSession.userId,
+                                            localProfileId = profileManager.localProfileId,
+                                            displayName = profileManager.preferredName.ifBlank { name },
+                                            ghostName = name,
+                                            accessToken = accessToken
+                                        )
+                                        sync.onFailure {
+                                            Toast.makeText(context, it.message ?: "Profile sync failed.", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                }
                                 firstRunStage = FirstRunStage.LOGO_REVEAL
                             }
                             FirstRunStage.LOGO_REVEAL -> PhantomLogoRevealScreen { firstRunStage = FirstRunStage.VOICE_SETUP }
