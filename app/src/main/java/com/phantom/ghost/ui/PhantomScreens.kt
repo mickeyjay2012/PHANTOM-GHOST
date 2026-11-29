@@ -334,6 +334,12 @@ fun MainAssistantScreen(
                     PhantomBrandHeader(compact=true)
                     StatusBadge("LOCAL CORE",PhantomColors.GhostCyan)
                 }
+                if (voiceState.voiceLockActive || voiceState.voiceMismatch) {
+                    VoiceLockBadge(
+                        active = voiceState.voiceLockActive,
+                        intruderDetected = voiceState.voiceMismatch
+                    )
+                }
                 val orbState = when {
                     voiceState.listening -> AgentState.LISTENING
                     generating || voiceState.transcribing || voiceState.preparing -> AgentState.THINKING
