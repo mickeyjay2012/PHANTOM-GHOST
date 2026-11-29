@@ -150,7 +150,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     PhantomDesignSystem {
         Surface(Modifier.fillMaxSize(), color=PhantomColors.PhantomBlack) {
             Column(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)) {
-                if (firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT && showBanner) SmartNotificationBanner("PHANTOM GHOST is standing by.") { showBanner=false }
+                if (firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT && showBanner) ProactiveBanner("PHANTOM GHOST is standing by.") { showBanner=false }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (firstRunStage != FirstRunStage.COMPLETE) {
                         when (firstRunStage) {
@@ -264,7 +264,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 }
                             }
                         )
-                        PhantomScreen.MODELS -> ModelManagerScreen(
+                        PhantomScreen.MODELS -> SystemHealthScreen(
                             status=modelStatus, progress=downloadProgress, error=modelError,
                             whisperModelLabel=voiceState.activeWhisperModel,
                             voiceProvenance=voiceState.ttsProvenance,
