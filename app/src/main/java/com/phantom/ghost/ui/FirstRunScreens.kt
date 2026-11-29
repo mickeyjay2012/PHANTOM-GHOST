@@ -88,7 +88,12 @@ fun PhantomLogoRevealScreen(onContinue: () -> Unit) {
         }
         Spacer(Modifier.height(28.dp))
         Text("SYSTEM IDENTITY INITIALIZED", style = PhantomType.label, color = PhantomColors.GhostCyan)
-        Text("PHANTOM GHOST", color = PhantomColors.GhostWhite, fontSize = 27.sp)
+        Image(
+            painter = painterResource(com.phantom.ghost.R.drawable.phantom_wordmark),
+            contentDescription = "PHANTOM GHOST official logo",
+            modifier = Modifier.fillMaxWidth().height(170.dp),
+            contentScale = ContentScale.Fit
+        )
         Text("Intelligence Beyond the Ordinary", color = PhantomColors.Muted, fontSize = 12.sp)
         Spacer(Modifier.height(32.dp))
         PhantomButton("CONTINUE", Modifier.fillMaxWidth(), onClick = onContinue)
