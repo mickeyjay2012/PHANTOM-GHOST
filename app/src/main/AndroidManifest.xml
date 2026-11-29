@@ -15,6 +15,12 @@
     <application android:allowBackup="false" android:icon="@drawable/phantom_emblem" android:roundIcon="@drawable/phantom_emblem" android:label="PHANTOM GHOST" android:supportsRtl="true" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="phantomghost" android:host="verify" />
+            </intent-filter>
         </activity>
         <service android:name=".model.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service
