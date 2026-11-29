@@ -99,20 +99,17 @@ class SupabaseAuthRepository(
     }
 
     override suspend fun currentAccessToken(): String? = withContext(Dispatchers.IO) {
-        val old = sessions.load() ?: return@withContext null
-        if (old.expiresAtMillis > now() + 60_000L) return@withContext old.accessToken
-        val (status, body) = request(
-            "POST", "/auth/v1/token?grant_type=refresh_token",
-            JSONObject().put("refresh_token", old.refreshToken)
-        )
-        if (status in 200..299 && body.optString("access_token").isNotBlank()) {
-            storeSession(body).accessToken
-        } else if (status in 400..499) {
-            sessions.clear()
-            null
-        } else {
-            // Preserve the encrypted local session during transient network/server failures.
-            old.accessToken
+        sessions.getValidAccessToken { old ->
+            val (status, body) = request(
+                "POST", "/auth/v1/token?grant_type=refresh_token",
+                JSONObject().put("refresh_token", old.refreshToken)
+            )
+            if (status in 200..299 && body.optString("access_token").isNotBlank()) {
+                storeSession(body)
+            } else {
+                if (status in 400..499) sessions.clear()
+                null
+            }
         }
     }
 
@@ -136,8 +133,8 @@ class SupabaseAuthRepository(
                 response.code to (runCatching { JSONObject(text) }
                     .getOrElse { JSONObject().put("message", text.take(400)) })
             }
-        } catch (error: java.net.SocketTimeoutException) {
-            -2 to JSONObject().put("message", "The authentication request exceeded 30 seconds.")
+        } catch (error: java.io.InterruptedIOException) {
+            -2 to JSONObject().put("message", "The authentication request exceeded its 30-second deadline.")
         } catch (error: java.net.UnknownHostException) {
             -3 to JSONObject().put("message", "No internet connection or DNS is unavailable.")
         } catch (error: IOException) {
