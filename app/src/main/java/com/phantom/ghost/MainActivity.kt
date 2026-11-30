@@ -11,6 +11,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -98,6 +105,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
     val context = LocalContext.current
@@ -205,11 +213,29 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             }
                             FirstRunStage.COMPLETE -> Unit
                         }
-                    } else when(screen) {
-                        PhantomScreen.ONBOARDING -> OnboardingScreen { screen=PhantomScreen.VOICE }
-                        PhantomScreen.VOICE -> VoiceprintEnrollmentScreen { screen=PhantomScreen.ASSISTANT }
+                    } else {
+                        SharedTransitionLayout {
+                            AnimatedContent(
+                                targetState = screen,
+                                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                                label = "phantom-screen-crossfade"
+                            ) { targetScreen ->
+                                val orbSharedModifier = Modifier.sharedElement(
+                                    rememberSharedContentState(key = "phantom-orb"),
+                                    animatedVisibilityScope = this
+                                )
+                                when(targetScreen) {
+                        PhantomScreen.ONBOARDING -> OnboardingScreen(
+                            onContinue = { screen=PhantomScreen.VOICE },
+                            orbModifier = orbSharedModifier
+                        )
+                        PhantomScreen.VOICE -> VoiceprintEnrollmentScreen(
+                            onStart = { screen=PhantomScreen.ASSISTANT },
+                            orbModifier = orbSharedModifier
+                        )
                         PhantomScreen.ASSISTANT -> MainAssistantScreen(
                             onConfirmAction={showAction=true},
+                            orbModifier = orbSharedModifier,
                             onOpenMemory={screen=PhantomScreen.MEMORY},
                             onOpenModels={screen=PhantomScreen.MODELS},
                             onOpenSettings={screen=PhantomScreen.SETTINGS},
@@ -281,6 +307,9 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             },
                             onForceRedownload={scope.launch { modelManager.forceRedownload() }}
                         )
+                                }
+                            }
+                        }
                     }
                 }
                 if(firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT) {
