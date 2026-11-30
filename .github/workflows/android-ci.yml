@@ -68,7 +68,7 @@ jobs:
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: phantom-ghost-apks-arm64
+          name: phantom-ghost-apks-universal
           path: |
             app/build/outputs/apk/debug/*.apk
             app/build/outputs/apk/release/*.apk
