@@ -54,6 +54,11 @@ import com.phantom.ghost.audio.WhisperModelManager
 import com.phantom.ghost.model.ModelManager
 import com.phantom.ghost.model.ModelStatus
 import com.phantom.ghost.voice.MainAssistantViewModel
+import com.phantom.ghost.voice.VoiceEnrollmentViewModel
+import com.phantom.ghost.voice.SpeakerEmbeddingEngine
+import com.phantom.ghost.voice.VoiceIsolator
+import com.phantom.ghost.voice.VoiceProfileDatabase
+import com.phantom.ghost.voice.VoiceProfileStore
 import com.phantom.ghost.memory.EmbeddingEngine
 import com.phantom.ghost.memory.LocalMemoryManager
 import com.phantom.ghost.memory.ProfileManager
@@ -96,18 +101,31 @@ class MainActivity : ComponentActivity() {
         val proactiveMonitor = ProactiveMonitor(applicationContext)
         val voiceDirectory = File(getExternalFilesDir(null) ?: filesDir, "voices").apply { mkdirs() }
         val piper = PiperEngine(PiperOnnxBackend(phonemizer = KotlinPhonemizer(applicationContext)))
+        val speakerEngine = SpeakerEmbeddingEngine(applicationContext)
+        val voiceProfileDao = VoiceProfileDatabase.get(applicationContext).voiceProfileDao()
+        val voiceProfileStore = VoiceProfileStore(voiceProfileDao)
+        val voiceIsolator = VoiceIsolator(threshold = 0.85f)
         val voiceVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
+                MainAssistantViewModel(
+                    engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(),
+                    piper, voiceDirectory, memoryManager, speakerEngine, voiceIsolator,
+                    voiceProfileStore, profileManager.localProfileId
+                ) as T
         })[MainAssistantViewModel::class.java]
-        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
+        val voiceEnrollmentVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                VoiceEnrollmentViewModel(applicationContext, profileManager.localProfileId) as T
+        })[VoiceEnrollmentViewModel::class.java]
+        setContent { PhantomGhostApp(engine, models, voiceVm, voiceEnrollmentVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
     }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
+private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, voiceEnrollmentVm: VoiceEnrollmentViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
     val context = LocalContext.current
     val modelStatus by modelManager.modelState.collectAsState()
     val downloadProgress by modelManager.downloadProgress.collectAsState()
@@ -144,7 +162,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     }
     val setupMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         profileManager.voiceInputEnabled = granted
-        firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
+        firstRunStage = if (granted) FirstRunStage.VOICE_LOCK else FirstRunStage.ALWAYS_AVAILABLE
     }
     val proactivePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val calendarGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -195,10 +213,14 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 onEnableVoiceInput = {
                                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                         profileManager.voiceInputEnabled = true
-                                        firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
+                                        firstRunStage = FirstRunStage.VOICE_LOCK
                                     } else setupMicPermission.launch(Manifest.permission.RECORD_AUDIO)
                                 },
                                 onSkip = { profileManager.voiceInputEnabled = false; firstRunStage = FirstRunStage.ALWAYS_AVAILABLE }
+                            )
+                            FirstRunStage.VOICE_LOCK -> VoiceprintEnrollmentScreen(
+                                viewModel = voiceEnrollmentVm,
+                                onStart = { firstRunStage = FirstRunStage.ALWAYS_AVAILABLE }
                             )
                             FirstRunStage.ALWAYS_AVAILABLE -> AlwaysAvailableSetupScreen { requested ->
                                 profileManager.handsFreeRequested = requested
@@ -230,6 +252,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             orbModifier = orbSharedModifier
                         )
                         PhantomScreen.VOICE -> VoiceprintEnrollmentScreen(
+                            viewModel = voiceEnrollmentVm,
                             onStart = { screen=PhantomScreen.ASSISTANT },
                             orbModifier = orbSharedModifier
                         )
@@ -357,5 +380,5 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
 }
 
 private enum class FirstRunStage {
-    CHECK_SESSION, AUTH, NAME_GHOST, LOGO_REVEAL, VOICE_SETUP, ALWAYS_AVAILABLE, PERSONALIZE, COMPLETE
+    CHECK_SESSION, AUTH, NAME_GHOST, LOGO_REVEAL, VOICE_SETUP, VOICE_LOCK, ALWAYS_AVAILABLE, PERSONALIZE, COMPLETE
 }
