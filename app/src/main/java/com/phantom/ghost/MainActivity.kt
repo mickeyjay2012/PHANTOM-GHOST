@@ -246,6 +246,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 firstRunStage = FirstRunStage.COMPLETE
                             }, orbModifier = orbSharedModifier)
                             FirstRunStage.COMPLETE -> Unit
+                            }
                         }
                     } else {
                             AnimatedContent(
