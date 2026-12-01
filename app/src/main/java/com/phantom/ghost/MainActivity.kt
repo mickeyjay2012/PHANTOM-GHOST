@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import android.os.Build
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -82,44 +83,82 @@ class MainActivity : ComponentActivity() {
         incomingVerificationUri = intent?.data?.takeIf {
             it.scheme == "phantomghost" && it.host == "verify"
         }
-        val profileManager = ProfileManager(applicationContext)
-        val sessionManager = SessionManager(applicationContext)
-        val authRepository = SupabaseAuthRepository(sessionManager)
-        val embeddingEngine = EmbeddingEngine(applicationContext)
-        val memoryManager = LocalMemoryManager(applicationContext, embeddingEngine, profileManager)
-        if (profileManager.autoLearnEnabled) MemoryWorkerScheduler.schedule(applicationContext)
-        val engine = LlamaEngine(
-            tokenCounter = TokenCounter { text -> (text.length / 4).coerceAtLeast(1) },
-            summarizer = ConversationSummarizer { turns ->
-                turns.joinToString(" ") { "${it.role}: ${it.content}" }.take(1400)
-            },
-            personaManager = PersonaManager(profileManager.ghostName),
-            memoryManager = memoryManager
-        )
-        val models = ModelManager(applicationContext)
-        val actionExecutor = ActionExecutor(applicationContext)
-        val proactiveMonitor = ProactiveMonitor(applicationContext)
-        val voiceDirectory = File(getExternalFilesDir(null) ?: filesDir, "voices").apply { mkdirs() }
-        val piper = PiperEngine(PiperOnnxBackend(phonemizer = KotlinPhonemizer(applicationContext)))
-        val speakerEngine = SpeakerEmbeddingEngine(applicationContext)
-        val voiceProfileDao = VoiceProfileDatabase.get(applicationContext).voiceProfileDao()
-        val voiceProfileStore = VoiceProfileStore(voiceProfileDao)
-        val voiceIsolator = VoiceIsolator(threshold = 0.85f)
-        val voiceVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                MainAssistantViewModel(
-                    engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(),
-                    piper, voiceDirectory, memoryManager, speakerEngine, voiceIsolator,
-                    voiceProfileStore, profileManager.localProfileId
-                ) as T
-        })[MainAssistantViewModel::class.java]
-        val voiceEnrollmentVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                VoiceEnrollmentViewModel(applicationContext, profileManager.localProfileId) as T
-        })[VoiceEnrollmentViewModel::class.java]
-        setContent { PhantomGhostApp(engine, models, voiceVm, voiceEnrollmentVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
+        try {
+            val profileManager = ProfileManager(applicationContext)
+            val sessionManager = SessionManager(applicationContext)
+            val authRepository = SupabaseAuthRepository(sessionManager)
+            val embeddingEngine = EmbeddingEngine(applicationContext)
+            val memoryManager = LocalMemoryManager(applicationContext, embeddingEngine, profileManager)
+            if (profileManager.autoLearnEnabled) MemoryWorkerScheduler.schedule(applicationContext)
+            val engine = LlamaEngine(
+                tokenCounter = TokenCounter { text -> (text.length / 4).coerceAtLeast(1) },
+                summarizer = ConversationSummarizer { turns ->
+                    turns.joinToString(" ") { "${it.role}: ${it.content}" }.take(1400)
+                },
+                personaManager = PersonaManager(profileManager.ghostName),
+                memoryManager = memoryManager
+            )
+            val models = ModelManager(applicationContext)
+            val actionExecutor = ActionExecutor(applicationContext)
+            val proactiveMonitor = ProactiveMonitor(applicationContext)
+            val voiceDirectory = File(getExternalFilesDir(null) ?: filesDir, "voices").apply { mkdirs() }
+            val piper = PiperEngine(PiperOnnxBackend(phonemizer = KotlinPhonemizer(applicationContext)))
+            val speakerEngine = SpeakerEmbeddingEngine(applicationContext)
+            val voiceProfileDao = VoiceProfileDatabase.get(applicationContext).voiceProfileDao()
+            val voiceProfileStore = VoiceProfileStore(voiceProfileDao)
+            val voiceIsolator = VoiceIsolator(threshold = 0.85f)
+            val voiceVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    MainAssistantViewModel(
+                        engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(),
+                        piper, voiceDirectory, memoryManager, speakerEngine, voiceIsolator,
+                        voiceProfileStore, profileManager.localProfileId
+                    ) as T
+            })[MainAssistantViewModel::class.java]
+            val voiceEnrollmentVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    VoiceEnrollmentViewModel(applicationContext, profileManager.localProfileId) as T
+            })[VoiceEnrollmentViewModel::class.java]
+            setContent { PhantomGhostApp(engine, models, voiceVm, voiceEnrollmentVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
+        } catch (error: Throwable) {
+            if (error is VirtualMachineError) throw error
+            Log.e("PHANTOM_STARTUP", "Startup initialization failed", error)
+            val report = error.stackTraceToString().take(6000)
+            setContent {
+                MaterialTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = androidx.compose.ui.graphics.Color(0xFF0A0A0A)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp)
+                                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        ) {
+                            Text(
+                                "PHANTOM GHOST could not start",
+                                color = androidx.compose.ui.graphics.Color(0xFF00F0FF),
+                                fontSize = 22.sp
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Startup diagnostic (please share this screen):",
+                                color = androidx.compose.ui.graphics.Color.White
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                report,
+                                color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
