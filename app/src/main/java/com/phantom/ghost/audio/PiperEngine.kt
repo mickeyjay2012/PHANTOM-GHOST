@@ -234,9 +234,11 @@ class SpeechSegmenter(
 
 /** Keeps one warm ONNX session per voice so sentence boundaries do not reload the model. */
 class PiperOnnxBackend(
-    private val environment: OrtEnvironment = OrtEnvironment.getEnvironment(),
+    private val suppliedEnvironment: OrtEnvironment? = null,
     private val phonemizer: PiperPhonemizer
 ) : AutoCloseable {
+    // Initialize ONNX Runtime only when speech synthesis is actually requested.
+    private val environment by lazy { suppliedEnvironment ?: OrtEnvironment.getEnvironment() }
     private val sessions = mutableMapOf<String, OrtSession>()
 
     private fun sessionFor(model: File): OrtSession = synchronized(sessions) {
