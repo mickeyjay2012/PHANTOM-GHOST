@@ -53,7 +53,7 @@ val downloadPhantomFonts by tasks.registering {
     doLast {
         fontDir.mkdirs()
         licenseDir.mkdirs()
-        fun download(url: String, target: File, minBytes: Long) {
+        fun download(url: String, target: File, minBytes: Long, validateFont: Boolean = true) {
             if (target.exists() && target.length() >= minBytes) return
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = 20_000
@@ -64,12 +64,14 @@ val downloadPhantomFonts by tasks.registering {
                 val temp = File(target.parentFile, target.name + ".part")
                 connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
                 check(temp.length() >= minBytes) { "Downloaded file is unexpectedly small: ${target.name}" }
-                temp.inputStream().use { input ->
-                    val header = ByteArray(4)
-                    check(input.read(header) == 4 && (
-                        header.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
-                        header.contentEquals("OTTO".toByteArray())
-                    )) { "Invalid TTF/OTF file: ${target.name}" }
+                if (validateFont) {
+                    temp.inputStream().use { input ->
+                        val header = ByteArray(4)
+                        check(input.read(header) == 4 && (
+                            header.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
+                            header.contentEquals("OTTO".toByteArray())
+                        )) { "Invalid TTF/OTF file: ${target.name}" }
+                    }
                 }
                 check(temp.renameTo(target)) { "Could not install downloaded file: ${target.name}" }
             } finally { connection.disconnect() }
@@ -84,11 +86,11 @@ val downloadPhantomFonts by tasks.registering {
         )
         download(
             "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
-            file("$licenseDir/INTER-OFL.txt"), 1_000
+            file("$licenseDir/INTER-OFL.txt"), 1_000, validateFont = false
         )
         download(
             "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/OFL.txt",
-            file("$licenseDir/JETBRAINS-MONO-OFL.txt"), 1_000
+            file("$licenseDir/JETBRAINS-MONO-OFL.txt"), 1_000, validateFont = false
         )
     }
 }
