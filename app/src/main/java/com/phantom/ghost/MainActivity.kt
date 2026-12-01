@@ -194,7 +194,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 CircularProgressIndicator(color = PhantomColors.GhostCyan)
                             }
                             FirstRunStage.AUTH -> AuthFlowScreen(authRepository) { firstRunStage = FirstRunStage.NAME_GHOST }
-                            FirstRunStage.NAME_GHOST -> GhostNameSetupScreen(orbModifier = orbSharedModifier) { name ->
+                            FirstRunStage.NAME_GHOST -> GhostNameSetupScreen(onContinue = { name ->
                                 profileManager.ghostName = name
                                 engine.updateGhostName(name)
                                 // Profile sync intentionally happens only after the Ghost name is submitted.
@@ -217,7 +217,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     }
                                 }
                                 firstRunStage = FirstRunStage.LOGO_REVEAL
-                            }
+                            }, orbModifier = orbSharedModifier)
                             FirstRunStage.LOGO_REVEAL -> PhantomLogoRevealScreen(onContinue = { firstRunStage = FirstRunStage.VOICE_SETUP }, orbModifier = orbSharedModifier)
                             FirstRunStage.VOICE_SETUP -> VoiceSetupChoiceScreen(
                                 onEnableVoiceInput = {
