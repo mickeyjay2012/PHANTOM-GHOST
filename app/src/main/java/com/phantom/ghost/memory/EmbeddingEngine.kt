@@ -27,7 +27,7 @@ class EmbeddingEngine(context: Context) : LocalEmbedder, AutoCloseable {
     private var session: OrtSession? = null
     private var tokenizer: WordPieceTokenizer? = null
     private var assetsVerified = false
-    private val env = OrtEnvironment.getEnvironment()
+    private val env by lazy { OrtEnvironment.getEnvironment() }
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
         if (session != null) return@withContext

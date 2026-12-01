@@ -92,6 +92,9 @@ fun SystemHealthScreen(
 
 /** Voice setup is permission-based; this build does not record or enroll a voiceprint. */
 @Composable
-fun VoiceEnrollmentScreen(onContinue: () -> Unit) {
-    VoiceprintEnrollmentScreen(onStart = onContinue)
+fun VoiceEnrollmentScreen(
+    viewModel: com.phantom.ghost.voice.VoiceEnrollmentViewModel,
+    onContinue: () -> Unit
+) {
+    VoiceprintEnrollmentScreen(viewModel = viewModel, onStart = onContinue)
 }

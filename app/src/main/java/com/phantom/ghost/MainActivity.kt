@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import android.os.Build
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,6 +20,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,6 +56,11 @@ import com.phantom.ghost.audio.WhisperModelManager
 import com.phantom.ghost.model.ModelManager
 import com.phantom.ghost.model.ModelStatus
 import com.phantom.ghost.voice.MainAssistantViewModel
+import com.phantom.ghost.voice.VoiceEnrollmentViewModel
+import com.phantom.ghost.voice.SpeakerEmbeddingEngine
+import com.phantom.ghost.voice.VoiceIsolator
+import com.phantom.ghost.voice.VoiceProfileDatabase
+import com.phantom.ghost.voice.VoiceProfileStore
 import com.phantom.ghost.memory.EmbeddingEngine
 import com.phantom.ghost.memory.LocalMemoryManager
 import com.phantom.ghost.memory.ProfileManager
@@ -77,37 +84,88 @@ class MainActivity : ComponentActivity() {
         incomingVerificationUri = intent?.data?.takeIf {
             it.scheme == "phantomghost" && it.host == "verify"
         }
-        val profileManager = ProfileManager(applicationContext)
-        val sessionManager = SessionManager(applicationContext)
-        val authRepository = SupabaseAuthRepository(sessionManager)
-        val embeddingEngine = EmbeddingEngine(applicationContext)
-        val memoryManager = LocalMemoryManager(applicationContext, embeddingEngine, profileManager)
-        if (profileManager.autoLearnEnabled) MemoryWorkerScheduler.schedule(applicationContext)
-        val engine = LlamaEngine(
-            tokenCounter = TokenCounter { text -> (text.length / 4).coerceAtLeast(1) },
-            summarizer = ConversationSummarizer { turns ->
-                turns.joinToString(" ") { "${it.role}: ${it.content}" }.take(1400)
-            },
-            personaManager = PersonaManager(profileManager.ghostName),
-            memoryManager = memoryManager
-        )
-        val models = ModelManager(applicationContext)
-        val actionExecutor = ActionExecutor(applicationContext)
-        val proactiveMonitor = ProactiveMonitor(applicationContext)
-        val voiceDirectory = File(getExternalFilesDir(null) ?: filesDir, "voices").apply { mkdirs() }
-        val piper = PiperEngine(PiperOnnxBackend(phonemizer = KotlinPhonemizer(applicationContext)))
-        val voiceVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
-        })[MainAssistantViewModel::class.java]
-        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
+        try {
+            val profileManager = ProfileManager(applicationContext)
+            val sessionManager = SessionManager(applicationContext)
+            val authRepository = SupabaseAuthRepository(sessionManager)
+            val embeddingEngine = EmbeddingEngine(applicationContext)
+            val memoryManager = LocalMemoryManager(applicationContext, embeddingEngine, profileManager)
+            if (profileManager.autoLearnEnabled) MemoryWorkerScheduler.schedule(applicationContext)
+            val engine = LlamaEngine(
+                tokenCounter = TokenCounter { text -> (text.length / 4).coerceAtLeast(1) },
+                summarizer = ConversationSummarizer { turns ->
+                    turns.joinToString(" ") { "${it.role}: ${it.content}" }.take(1400)
+                },
+                personaManager = PersonaManager(profileManager.ghostName),
+                memoryManager = memoryManager
+            )
+            val models = ModelManager(applicationContext)
+            val actionExecutor = ActionExecutor(applicationContext)
+            val proactiveMonitor = ProactiveMonitor(applicationContext)
+            val voiceDirectory = File(getExternalFilesDir(null) ?: filesDir, "voices").apply { mkdirs() }
+            val piper = PiperEngine(PiperOnnxBackend(phonemizer = KotlinPhonemizer(applicationContext)))
+            val speakerEngine = SpeakerEmbeddingEngine(applicationContext)
+            val voiceProfileDao = VoiceProfileDatabase.get(applicationContext).voiceProfileDao()
+            val voiceProfileStore = VoiceProfileStore(voiceProfileDao)
+            val voiceIsolator = VoiceIsolator(threshold = 0.85f)
+            val voiceVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    MainAssistantViewModel(
+                        engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(),
+                        piper, voiceDirectory, memoryManager, speakerEngine, voiceIsolator,
+                        voiceProfileStore, profileManager.localProfileId
+                    ) as T
+            })[MainAssistantViewModel::class.java]
+            val voiceEnrollmentVm = ViewModelProvider(this, object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                    VoiceEnrollmentViewModel(applicationContext, profileManager.localProfileId) as T
+            })[VoiceEnrollmentViewModel::class.java]
+            setContent { PhantomGhostApp(engine, models, voiceVm, voiceEnrollmentVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
+        } catch (error: Throwable) {
+            if (error is VirtualMachineError) throw error
+            Log.e("PHANTOM_STARTUP", "Startup initialization failed", error)
+            val report = error.stackTraceToString().take(6000)
+            setContent {
+                MaterialTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = androidx.compose.ui.graphics.Color(0xFF0A0A0A)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(20.dp)
+                                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                        ) {
+                            Text(
+                                "PHANTOM GHOST could not start",
+                                color = androidx.compose.ui.graphics.Color(0xFF00F0FF),
+                                fontSize = 22.sp
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Startup diagnostic (please share this screen):",
+                                color = androidx.compose.ui.graphics.Color.White
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                report,
+                                color = androidx.compose.ui.graphics.Color(0xFFE0E0E0),
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
+private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, voiceEnrollmentVm: VoiceEnrollmentViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
     val context = LocalContext.current
     val modelStatus by modelManager.modelState.collectAsState()
     val downloadProgress by modelManager.downloadProgress.collectAsState()
@@ -144,7 +202,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     }
     val setupMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         profileManager.voiceInputEnabled = granted
-        firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
+        firstRunStage = if (granted) FirstRunStage.VOICE_LOCK else FirstRunStage.ALWAYS_AVAILABLE
     }
     val proactivePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         val calendarGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
@@ -160,13 +218,23 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
             Column(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)) {
                 if (firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT && showBanner) ProactiveBanner("PHANTOM GHOST is standing by.") { showBanner=false }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
+                    SharedTransitionLayout {
                     if (firstRunStage != FirstRunStage.COMPLETE) {
-                        when (firstRunStage) {
+                        AnimatedContent(
+                            targetState = firstRunStage,
+                            transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
+                            label = "phantom-first-run-transition"
+                        ) { stage ->
+                            val orbSharedModifier = Modifier.sharedElement(
+                                rememberSharedContentState(key = "phantom-orb"),
+                                animatedVisibilityScope = this
+                            )
+                            when (stage) {
                             FirstRunStage.CHECK_SESSION -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                                 CircularProgressIndicator(color = PhantomColors.GhostCyan)
                             }
                             FirstRunStage.AUTH -> AuthFlowScreen(authRepository) { firstRunStage = FirstRunStage.NAME_GHOST }
-                            FirstRunStage.NAME_GHOST -> GhostNameSetupScreen { name ->
+                            FirstRunStage.NAME_GHOST -> GhostNameSetupScreen(onContinue = { name ->
                                 profileManager.ghostName = name
                                 engine.updateGhostName(name)
                                 // Profile sync intentionally happens only after the Ghost name is submitted.
@@ -189,32 +257,38 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     }
                                 }
                                 firstRunStage = FirstRunStage.LOGO_REVEAL
-                            }
-                            FirstRunStage.LOGO_REVEAL -> PhantomLogoRevealScreen { firstRunStage = FirstRunStage.VOICE_SETUP }
+                            }, orbModifier = orbSharedModifier)
+                            FirstRunStage.LOGO_REVEAL -> PhantomLogoRevealScreen(onContinue = { firstRunStage = FirstRunStage.VOICE_SETUP }, orbModifier = orbSharedModifier)
                             FirstRunStage.VOICE_SETUP -> VoiceSetupChoiceScreen(
                                 onEnableVoiceInput = {
                                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                                         profileManager.voiceInputEnabled = true
-                                        firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
+                                        firstRunStage = FirstRunStage.VOICE_LOCK
                                     } else setupMicPermission.launch(Manifest.permission.RECORD_AUDIO)
                                 },
-                                onSkip = { profileManager.voiceInputEnabled = false; firstRunStage = FirstRunStage.ALWAYS_AVAILABLE }
+                                onSkip = { profileManager.voiceInputEnabled = false; firstRunStage = FirstRunStage.ALWAYS_AVAILABLE },
+                                orbModifier = orbSharedModifier
                             )
-                            FirstRunStage.ALWAYS_AVAILABLE -> AlwaysAvailableSetupScreen { requested ->
+                            FirstRunStage.VOICE_LOCK -> VoiceprintEnrollmentScreen(
+                                viewModel = voiceEnrollmentVm,
+                                onStart = { firstRunStage = FirstRunStage.ALWAYS_AVAILABLE },
+                                orbModifier = orbSharedModifier
+                            )
+                            FirstRunStage.ALWAYS_AVAILABLE -> AlwaysAvailableSetupScreen(onChoice = { requested ->
                                 profileManager.handsFreeRequested = requested
                                 firstRunStage = FirstRunStage.PERSONALIZE
-                            }
-                            FirstRunStage.PERSONALIZE -> PersonalAddressSetupScreen { preferred, reference ->
+                            }, orbModifier = orbSharedModifier)
+                            FirstRunStage.PERSONALIZE -> PersonalAddressSetupScreen(onContinue = { preferred, reference ->
                                 profileManager.preferredName = preferred
                                 profileManager.selfReference = reference
                                 engine.updateUserAddress(preferred, reference)
                                 profileManager.onboardingComplete = true
                                 firstRunStage = FirstRunStage.COMPLETE
-                            }
+                            }, orbModifier = orbSharedModifier)
                             FirstRunStage.COMPLETE -> Unit
+                            }
                         }
                     } else {
-                        SharedTransitionLayout {
                             AnimatedContent(
                                 targetState = screen,
                                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
@@ -230,6 +304,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             orbModifier = orbSharedModifier
                         )
                         PhantomScreen.VOICE -> VoiceprintEnrollmentScreen(
+                            viewModel = voiceEnrollmentVm,
                             onStart = { screen=PhantomScreen.ASSISTANT },
                             orbModifier = orbSharedModifier
                         )
@@ -309,7 +384,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                         )
                                 }
                             }
-                        }
+                    }
                     }
                 }
                 if(firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT) {
@@ -357,5 +432,5 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
 }
 
 private enum class FirstRunStage {
-    CHECK_SESSION, AUTH, NAME_GHOST, LOGO_REVEAL, VOICE_SETUP, ALWAYS_AVAILABLE, PERSONALIZE, COMPLETE
+    CHECK_SESSION, AUTH, NAME_GHOST, LOGO_REVEAL, VOICE_SETUP, VOICE_LOCK, ALWAYS_AVAILABLE, PERSONALIZE, COMPLETE
 }

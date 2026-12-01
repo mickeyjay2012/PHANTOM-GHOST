@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun GhostNameSetupScreen(onContinue: (String) -> Unit) {
+fun GhostNameSetupScreen(onContinue: (String) -> Unit, orbModifier: Modifier = Modifier) {
     var name by remember { mutableStateOf("Phantom") }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
@@ -43,7 +43,7 @@ fun GhostNameSetupScreen(onContinue: (String) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        PhantomOrb(132.dp)
+        PhantomOrb(132.dp, modifier = orbModifier)
         Spacer(Modifier.height(24.dp))
         Image(
             painter = painterResource(com.phantom.ghost.R.drawable.phantom_wordmark),
@@ -71,7 +71,7 @@ fun GhostNameSetupScreen(onContinue: (String) -> Unit) {
 }
 
 @Composable
-fun PhantomLogoRevealScreen(onContinue: () -> Unit) {
+fun PhantomLogoRevealScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
     val transition = rememberInfiniteTransition(label = "logo_reveal")
     val pulse by transition.animateFloat(
         0.78f, 1.08f,
@@ -84,7 +84,7 @@ fun PhantomLogoRevealScreen(onContinue: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         Box(Modifier.size(230.dp).alpha(pulse), contentAlignment = Alignment.Center) {
-            PhantomOrb(196.dp, AgentState.IDLE, loading = true)
+            PhantomOrb(196.dp, AgentState.IDLE, loading = true, modifier = orbModifier)
         }
         Spacer(Modifier.height(28.dp))
         Text("SYSTEM IDENTITY INITIALIZED", style = PhantomType.label, color = PhantomColors.GhostCyan)
@@ -103,7 +103,8 @@ fun PhantomLogoRevealScreen(onContinue: () -> Unit) {
 @Composable
 fun VoiceSetupChoiceScreen(
     onEnableVoiceInput: () -> Unit,
-    onSkip: () -> Unit
+    onSkip: () -> Unit,
+    orbModifier: Modifier = Modifier
 ) {
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
@@ -111,7 +112,10 @@ fun VoiceSetupChoiceScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        WaveformIcon(Modifier.size(150.dp))
+        Box(Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+            PhantomOrb(112.dp, modifier = orbModifier)
+            WaveformIcon(Modifier.size(104.dp))
+        }
         Spacer(Modifier.height(20.dp))
         SetupScreenTitle("VOICE / INPUT", "Set up voice", "Allow microphone access so you can speak to your assistant.")
         Spacer(Modifier.height(16.dp))
@@ -126,14 +130,14 @@ fun VoiceSetupChoiceScreen(
 }
 
 @Composable
-fun AlwaysAvailableSetupScreen(onChoice: (Boolean) -> Unit) {
+fun AlwaysAvailableSetupScreen(onChoice: (Boolean) -> Unit, orbModifier: Modifier = Modifier) {
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
             .verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        PhantomOrb(116.dp, AgentState.LISTENING, loading = true)
+        PhantomOrb(116.dp, AgentState.LISTENING, loading = true, modifier = orbModifier)
         Spacer(Modifier.height(20.dp))
         SetupScreenTitle("HANDS-FREE MODE", "Should Ghost stay available?", "An advanced assistant experience — with clear Android limits.")
         Spacer(Modifier.height(14.dp))
@@ -156,7 +160,7 @@ fun AlwaysAvailableSetupScreen(onChoice: (Boolean) -> Unit) {
 }
 
 @Composable
-fun PersonalAddressSetupScreen(onContinue: (String, String) -> Unit) {
+fun PersonalAddressSetupScreen(onContinue: (String, String) -> Unit, orbModifier: Modifier = Modifier) {
     var preferredName by remember { mutableStateOf("") }
     var selfReference by remember { mutableStateOf("") }
     Column(
@@ -165,7 +169,7 @@ fun PersonalAddressSetupScreen(onContinue: (String, String) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        PhantomOrb(104.dp)
+        PhantomOrb(104.dp, modifier = orbModifier)
         Spacer(Modifier.height(18.dp))
         SetupScreenTitle("PERSONALIZATION", "How should Ghost address you?", "These preferences stay on this device and can be changed later.")
         Spacer(Modifier.height(16.dp))

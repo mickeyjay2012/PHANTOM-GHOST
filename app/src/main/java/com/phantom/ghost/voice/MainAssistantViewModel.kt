@@ -37,7 +37,9 @@ data class VoiceUiState(
     val activeWhisperModel: String = "Not loaded",
     val thoughtEvents: List<String> = emptyList(),
     val ttsProvenance: String = "LJSpeech voice not loaded",
-    val snackbarMessage: String? = null
+    val snackbarMessage: String? = null,
+    val voiceLockActive: Boolean = false,
+    val voiceMismatch: Boolean = false
 )
 
 class MainAssistantViewModel(
@@ -47,7 +49,11 @@ class MainAssistantViewModel(
     private val recorder: AudioRecorder,
     private val piper: PiperEngine,
     private val voiceModelDirectory: File,
-    private val memoryManager: LocalMemoryManager? = null
+    private val memoryManager: LocalMemoryManager? = null,
+    private val speakerEngine: SpeakerEmbeddingEngine? = null,
+    private val voiceIsolator: VoiceIsolator? = null,
+    private val voiceProfileStore: VoiceProfileStore? = null,
+    private val localProfileId: String? = null
 ) : ViewModel() {
     private val vad = VoiceActivityDetector()
     private val finishing = AtomicBoolean(false)
@@ -135,6 +141,26 @@ class MainAssistantViewModel(
             mutableState.value = mutableState.value.copy(listening = false, transcribing = true)
             try {
                 check(pcm.isNotEmpty()) { "No audio was captured." }
+                val profileId = localProfileId
+                val speakerModel = speakerEngine
+                val isolator = voiceIsolator
+                val profileStore = voiceProfileStore
+                if (profileId != null && speakerModel != null && isolator != null && profileStore != null &&
+                    profileStore.load(profileId) != null
+                ) {
+                    val matched = isolator.isOwner(pcm, speakerModel, profileStore, profileId)
+                    mutableState.value = mutableState.value.copy(
+                        voiceLockActive = matched,
+                        voiceMismatch = !matched
+                    )
+                    if (!matched) {
+                        mutableState.value = mutableState.value.copy(
+                            transcribing = false,
+                            error = "VOICE CHECK: NO MATCH. This audio was not sent to the assistant."
+                        )
+                        return@launch
+                    }
+                }
                 val text = withContext(Dispatchers.IO) { whisper.transcribeSamples(pcm) }.trim()
                 check(text.isNotBlank()) { "No speech was recognized. Try again closer to the microphone." }
                 mutableState.value = mutableState.value.copy(transcribing = false, transcript = text)

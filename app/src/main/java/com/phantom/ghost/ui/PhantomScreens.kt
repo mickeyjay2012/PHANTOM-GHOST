@@ -1,5 +1,11 @@
 package com.phantom.ghost.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -233,45 +239,108 @@ fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
 }
 
 @Composable
-fun VoiceprintEnrollmentScreen(onStart: () -> Unit, orbModifier: Modifier = Modifier) {
+fun VoiceprintEnrollmentScreen(
+    viewModel: com.phantom.ghost.voice.VoiceEnrollmentViewModel,
+    onStart: () -> Unit,
+    orbModifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val ui by viewModel.ui.collectAsState()
+    val microphoneAmplitude by viewModel.rmsAmplitude.collectAsState()
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) viewModel.startEnrollment() }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
             .verticalScroll(rememberScrollState()).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         PhantomBrandHeader(compact = true)
-        ScreenTitle("VOICE / INPUT", "Voice enrollment", "Set up voice input for conversations with Ghost.")
+        ScreenTitle("VOICE / LOCAL PROFILE", "Voice Lock setup", "Optional, on-device speaker matching. It is not account security.")
         Box(Modifier.size(184.dp).then(orbModifier), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 drawCircle(PhantomColors.GhostCyan.copy(alpha = .18f), style = Stroke(width = 5.dp.toPx()))
                 drawCircle(PhantomColors.PhantomPurple.copy(alpha = .55f), radius = size.minDimension * .43f,
                     style = Stroke(width = 1.dp.toPx()))
             }
-            WaveformIcon(Modifier.size(116.dp))
+            WaveformIcon(Modifier.size(116.dp), amplitude = microphoneAmplitude, active = ui.isRecording)
         }
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("MICROPHONE ACCESS", style = PhantomType.label, color = PhantomColors.GhostCyan)
-            Text(
-                "Voice input is used only when you choose to speak. Speaker recognition and voiceprint enrollment are not enabled in this build, and this screen does not record or upload a voice sample.",
-                color = PhantomColors.Muted, fontSize = 12.sp
-            )
+            Text("MASTER PHRASE", style = PhantomType.label, color = PhantomColors.GhostCyan)
+            Spacer(Modifier.height(8.dp))
+            Text("“I am the owner of this device. My ghost is ready to serve.”",
+                color = PhantomColors.GhostWhite, style = PhantomType.data)
+            Spacer(Modifier.height(12.dp))
+            Text("Record this phrase three times. Each sample lasts 10 seconds. The speaker vector is encrypted on this device.",
+                color = PhantomColors.Muted, fontSize = 12.sp)
         }
-        PhantomButton("CONTINUE TO VOICE INPUT", Modifier.fillMaxWidth(), onClick = onStart)
+        GlassCard(Modifier.fillMaxWidth()) {
+            Text("ENROLLMENT PROGRESS", style = PhantomType.label, color = PhantomColors.GhostCyan)
+            Text("${ui.completedSamples} / 3 SAMPLES", color = PhantomColors.GhostWhite, style = PhantomType.data)
+            LinearProgressIndicator(
+                progress = { ui.completedSamples / 3f },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                color = PhantomColors.GhostCyan,
+                trackColor = PhantomColors.GhostCyan.copy(alpha = .12f)
+            )
+            if (ui.isRecording) Text("RECORDING SAMPLE ${ui.completedSamples + 1} · KEEP SPEAKING",
+                color = PhantomColors.GhostCyan, style = PhantomType.label)
+            ui.error?.let { Text(it, color = PhantomColors.AlertRed, fontSize = 12.sp) }
+            if (ui.isActive) {
+                Spacer(Modifier.height(8.dp))
+                VoiceLockBadge(active = true)
+            }
+        }
+        if (ui.isActive) {
+            PhantomButton("CONTINUE TO MAIN ASSISTANT", Modifier.fillMaxWidth(), onClick = onStart)
+            OutlinedButton(onClick = viewModel::removeEnrollment, modifier = Modifier.fillMaxWidth()) {
+                Text("REMOVE LOCAL VOICE PROFILE", color = PhantomColors.Muted)
+            }
+        } else {
+            PhantomButton(
+                if (ui.isRecording) "RECORDING…" else "START 3-SAMPLE ENROLLMENT",
+                Modifier.fillMaxWidth(), enabled = !ui.isRecording,
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        viewModel.startEnrollment()
+                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            )
+            OutlinedButton(onClick = onStart, modifier = Modifier.fillMaxWidth(), enabled = !ui.isRecording) {
+                Text("SKIP VOICE LOCK", color = PhantomColors.Muted)
+            }
+        }
+        Text("Voice matching can make mistakes and can be imitated. Keep normal device/account protections enabled.",
+            color = PhantomColors.Muted, fontSize = 10.sp, textAlign = TextAlign.Center)
     }
 }
 
 @Composable
-fun WaveformIcon(modifier: Modifier = Modifier) {
-    val transition= rememberInfiniteTransition(label="wave")
-    val phase by transition.animateFloat(0f,1f,infiniteRepeatable(tween(1000),RepeatMode.Restart),label="phase")
+fun WaveformIcon(
+    modifier: Modifier = Modifier,
+    amplitude: Float = 0f,
+    active: Boolean = false
+) {
+    val liveLevel by animateFloatAsState(
+        targetValue = if (active) amplitude.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 100, easing = LinearEasing),
+        label = "microphone-rms-level"
+    )
     Canvas(modifier) {
-        val bars=19
-        for(i in 0 until bars) {
-            val x=size.width*(i+.5f)/bars
-            val amp=(.18f + .72f*kotlin.math.abs(kotlin.math.sin(i*.7f+phase*6.28f))).toFloat()
-            drawLine(PhantomColors.GhostCyan.copy(alpha=.45f+.5f*amp), Offset(x,size.height*(.5f-amp*.42f)),
-                Offset(x,size.height*(.5f+amp*.42f)), size.width*.025f, StrokeCap.Round)
+        val bars = 19
+        for (i in 0 until bars) {
+            val x = size.width * (i + .5f) / bars
+            // Fixed spatial profile; only the measured microphone RMS drives movement.
+            val profile = .22f + .78f * kotlin.math.abs(kotlin.math.sin(i * .63f))
+            val height = if (active) (.035f + .43f * liveLevel * profile) else .035f
+            drawLine(
+                color = PhantomColors.GhostCyan.copy(alpha = if (active) .45f + .5f * liveLevel else .35f),
+                start = Offset(x, size.height * (.5f - height)),
+                end = Offset(x, size.height * (.5f + height)),
+                strokeWidth = size.width * .025f,
+                cap = StrokeCap.Round
+            )
         }
     }
 }

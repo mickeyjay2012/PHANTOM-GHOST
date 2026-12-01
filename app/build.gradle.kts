@@ -1,9 +1,14 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
 }
+val requestedAbi = providers.gradleProperty("targetAbi").orNull
 val supabaseUrl = providers.gradleProperty("SUPABASE_URL").orElse(providers.environmentVariable("SUPABASE_URL")).orElse("").get()
 val supabaseAnonKey = providers.gradleProperty("SUPABASE_ANON_KEY").orElse(providers.environmentVariable("SUPABASE_ANON_KEY")).orElse("").get()
 fun String.asBuildConfigString() = "\"" + replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -31,6 +36,66 @@ android {
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 }
 kapt { correctErrorTypes = true }
+
+/**
+ * Fetch OFL-licensed variable fonts from their official upstream repositories.
+ * The resulting TTF files are placed in res/font and packaged into the APK.
+ */
+val downloadPhantomFonts by tasks.registering {
+    val fontDir = layout.projectDirectory.dir("src/main/res/font").asFile
+    val licenseDir = layout.projectDirectory.dir("src/main/assets/licenses").asFile
+    outputs.files(
+        file("$fontDir/inter_variable.ttf"),
+        file("$fontDir/jetbrains_mono_variable.ttf"),
+        file("$licenseDir/INTER-OFL.txt"),
+        file("$licenseDir/JETBRAINS-MONO-OFL.txt")
+    )
+    doLast {
+        fontDir.mkdirs()
+        licenseDir.mkdirs()
+        fun download(url: String, target: File, minBytes: Long, validateFont: Boolean = true) {
+            if (target.exists() && target.length() >= minBytes) return
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = 20_000
+            connection.readTimeout = 60_000
+            connection.setRequestProperty("User-Agent", "PHANTOM-GHOST-Android-Build")
+            try {
+                check(connection.responseCode == 200) { "Download failed for $url: HTTP ${connection.responseCode}" }
+                val temp = File(target.parentFile, target.name + ".part")
+                connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
+                check(temp.length() >= minBytes) { "Downloaded file is unexpectedly small: ${target.name}" }
+                if (validateFont) {
+                    temp.inputStream().use { input ->
+                        val header = ByteArray(4)
+                        check(input.read(header) == 4 && (
+                            header.contentEquals(byteArrayOf(0, 1, 0, 0)) ||
+                            header.contentEquals("OTTO".toByteArray())
+                        )) { "Invalid TTF/OTF file: ${target.name}" }
+                    }
+                }
+                check(temp.renameTo(target)) { "Could not install downloaded file: ${target.name}" }
+            } finally { connection.disconnect() }
+        }
+        download(
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+            file("$fontDir/inter_variable.ttf"), 100_000
+        )
+        download(
+            "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/fonts/variable/JetBrainsMono%5Bwght%5D.ttf",
+            file("$fontDir/jetbrains_mono_variable.ttf"), 100_000
+        )
+        download(
+            "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+            file("$licenseDir/INTER-OFL.txt"), 1_000, validateFont = false
+        )
+        download(
+            "https://raw.githubusercontent.com/JetBrains/JetBrainsMono/19371302b95d218af43299bce79ddbddd0bc364d/OFL.txt",
+            file("$licenseDir/JETBRAINS-MONO-OFL.txt"), 1_000, validateFont = false
+        )
+    }
+}
+tasks.named("preBuild").configure { dependsOn(downloadPhantomFonts) }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
     implementation(composeBom)
@@ -38,6 +103,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui-tooling-preview")
