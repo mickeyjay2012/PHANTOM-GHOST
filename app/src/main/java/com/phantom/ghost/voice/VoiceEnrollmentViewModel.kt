@@ -30,6 +30,8 @@ class VoiceEnrollmentViewModel(
 
     private val mutableUi = MutableStateFlow(VoiceEnrollmentUiState())
     val ui: StateFlow<VoiceEnrollmentUiState> = mutableUi.asStateFlow()
+    /** Live microphone level from the same recorder used for enrollment. */
+    val rmsAmplitude: StateFlow<Float> = recorder.rmsAmplitude
     val voiceLockState: StateFlow<VoiceLockState> = isolator.state
 
     fun startEnrollment() {
