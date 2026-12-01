@@ -24,7 +24,7 @@ import kotlin.math.pow
  */
 class SpeakerEmbeddingEngine(context: Context) {
     private val modelFile = File(context.applicationContext.filesDir, "speaker/ecapa-tdnn.onnx")
-    private val environment = OrtEnvironment.getEnvironment()
+    private val environment by lazy { OrtEnvironment.getEnvironment() }
     @Volatile private var session: OrtSession? = null
 
     suspend fun createEmbedding(audio: ShortArray): FloatArray = withContext(Dispatchers.Default) {
