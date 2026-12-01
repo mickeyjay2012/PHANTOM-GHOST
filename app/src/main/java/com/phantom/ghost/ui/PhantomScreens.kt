@@ -246,6 +246,7 @@ fun VoiceprintEnrollmentScreen(
 ) {
     val context = LocalContext.current
     val ui by viewModel.ui.collectAsState()
+    val microphoneAmplitude by viewModel.rmsAmplitude.collectAsState()
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted -> if (granted) viewModel.startEnrollment() }
@@ -263,7 +264,7 @@ fun VoiceprintEnrollmentScreen(
                 drawCircle(PhantomColors.PhantomPurple.copy(alpha = .55f), radius = size.minDimension * .43f,
                     style = Stroke(width = 1.dp.toPx()))
             }
-            WaveformIcon(Modifier.size(116.dp))
+            WaveformIcon(Modifier.size(116.dp), amplitude = microphoneAmplitude, active = ui.isRecording)
         }
         GlassCard(Modifier.fillMaxWidth()) {
             Text("MASTER PHRASE", style = PhantomType.label, color = PhantomColors.GhostCyan)
@@ -316,16 +317,30 @@ fun VoiceprintEnrollmentScreen(
 }
 
 @Composable
-fun WaveformIcon(modifier: Modifier = Modifier) {
-    val transition= rememberInfiniteTransition(label="wave")
-    val phase by transition.animateFloat(0f,1f,infiniteRepeatable(tween(1000),RepeatMode.Restart),label="phase")
+fun WaveformIcon(
+    modifier: Modifier = Modifier,
+    amplitude: Float = 0f,
+    active: Boolean = false
+) {
+    val liveLevel by animateFloatAsState(
+        targetValue = if (active) amplitude.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 100, easing = LinearEasing),
+        label = "microphone-rms-level"
+    )
     Canvas(modifier) {
-        val bars=19
-        for(i in 0 until bars) {
-            val x=size.width*(i+.5f)/bars
-            val amp=(.18f + .72f*kotlin.math.abs(kotlin.math.sin(i*.7f+phase*6.28f))).toFloat()
-            drawLine(PhantomColors.GhostCyan.copy(alpha=.45f+.5f*amp), Offset(x,size.height*(.5f-amp*.42f)),
-                Offset(x,size.height*(.5f+amp*.42f)), size.width*.025f, StrokeCap.Round)
+        val bars = 19
+        for (i in 0 until bars) {
+            val x = size.width * (i + .5f) / bars
+            // Fixed spatial profile; only the measured microphone RMS drives movement.
+            val profile = .22f + .78f * kotlin.math.abs(kotlin.math.sin(i * .63f))
+            val height = if (active) (.035f + .43f * liveLevel * profile) else .035f
+            drawLine(
+                color = PhantomColors.GhostCyan.copy(alpha = if (active) .45f + .5f * liveLevel else .35f),
+                start = Offset(x, size.height * (.5f - height)),
+                end = Offset(x, size.height * (.5f + height)),
+                strokeWidth = size.width * .025f,
+                cap = StrokeCap.Round
+            )
         }
     }
 }
