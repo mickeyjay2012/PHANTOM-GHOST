@@ -1,3 +1,7 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -49,15 +53,15 @@ val downloadPhantomFonts by tasks.registering {
     doLast {
         fontDir.mkdirs()
         licenseDir.mkdirs()
-        fun download(url: String, target: java.io.File, minBytes: Long) {
+        fun download(url: String, target: File, minBytes: Long) {
             if (target.exists() && target.length() >= minBytes) return
-            val connection = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+            val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = 20_000
             connection.readTimeout = 60_000
             connection.setRequestProperty("User-Agent", "PHANTOM-GHOST-Android-Build")
             try {
                 check(connection.responseCode == 200) { "Download failed for $url: HTTP ${connection.responseCode}" }
-                val temp = java.io.File(target.parentFile, target.name + ".part")
+                val temp = File(target.parentFile, target.name + ".part")
                 connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
                 check(temp.length() >= minBytes) { "Downloaded file is unexpectedly small: ${target.name}" }
                 temp.inputStream().use { input ->
