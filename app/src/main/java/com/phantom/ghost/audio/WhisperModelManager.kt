@@ -2,6 +2,7 @@ package com.phantom.ghost.audio
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,6 +34,8 @@ class WhisperModelManager(
                 check(engine.load(target.absolutePath)) { "whisper.cpp failed to load ${spec.id}." }
                 active = spec
                 return@withContext spec.id
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Throwable) {
                 failure = error
                 target.delete()
