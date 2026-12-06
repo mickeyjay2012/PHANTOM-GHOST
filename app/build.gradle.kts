@@ -77,7 +77,7 @@ val downloadPhantomFonts by tasks.registering {
             } finally { connection.disconnect() }
         }
         download(
-            "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+            "https://raw.githubusercontent.com/google/fonts/4662aa00aa3cbe69de11428b65ead922c2ab9683/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
             file("$fontDir/inter_variable.ttf"), 100_000
         )
         download(
@@ -85,7 +85,7 @@ val downloadPhantomFonts by tasks.registering {
             file("$fontDir/jetbrains_mono_variable.ttf"), 100_000
         )
         download(
-            "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+            "https://raw.githubusercontent.com/google/fonts/4662aa00aa3cbe69de11428b65ead922c2ab9683/ofl/inter/OFL.txt",
             file("$licenseDir/INTER-OFL.txt"), 1_000, validateFont = false
         )
         download(
