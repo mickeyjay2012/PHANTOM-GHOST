@@ -8,6 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -198,6 +199,24 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     LaunchedEffect(modelManager) { modelManager.checkModelPresence() }
     var screen by rememberSaveable { mutableStateOf(PhantomScreen.ASSISTANT) }
     var contextTokens by rememberSaveable { mutableIntStateOf(1024) }
+
+    BackHandler(enabled = firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT) {
+        voiceVm.cancelVoiceInteraction()
+        screen = PhantomScreen.ASSISTANT
+    }
+    BackHandler(enabled = firstRunStage in setOf(
+        FirstRunStage.NAME_GHOST, FirstRunStage.LOGO_REVEAL, FirstRunStage.VOICE_SETUP,
+        FirstRunStage.ALWAYS_AVAILABLE, FirstRunStage.PERSONALIZE
+    )) {
+        firstRunStage = when (firstRunStage) {
+            FirstRunStage.NAME_GHOST -> FirstRunStage.AUTH
+            FirstRunStage.LOGO_REVEAL -> FirstRunStage.NAME_GHOST
+            FirstRunStage.VOICE_SETUP -> FirstRunStage.LOGO_REVEAL
+            FirstRunStage.ALWAYS_AVAILABLE -> FirstRunStage.VOICE_SETUP
+            FirstRunStage.PERSONALIZE -> FirstRunStage.ALWAYS_AVAILABLE
+            else -> firstRunStage
+        }
+    }
     var showAction by remember { mutableStateOf(false) }
     var pendingPlan by remember { mutableStateOf<GhostPlan?>(null) }
     var showBanner by remember { mutableStateOf(true) }
