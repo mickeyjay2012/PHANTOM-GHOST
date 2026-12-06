@@ -230,6 +230,8 @@ class MainAssistantViewModel(
 
     /** Cancels capture/transcription/response when the user leaves the assistant interface. */
     fun cancelVoiceInteraction() {
+        val wasActive = mutableState.value.preparing || mutableState.value.listening ||
+            mutableState.value.transcribing || mutableState.value.voiceGenerating
         captureJob?.cancel()
         processingJob?.cancel()
         captureJob = null
@@ -244,7 +246,7 @@ class MainAssistantViewModel(
             voiceGenerating = false,
             transcript = "",
             response = "",
-            error = null,
+            error = if (wasActive) "Voice interaction cancelled." else null,
             audioLevel = 0f,
             thoughtEvents = emptyList()
         )
