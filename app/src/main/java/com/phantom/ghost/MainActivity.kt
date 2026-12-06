@@ -111,13 +111,25 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
         })[MainAssistantViewModel::class.java]
-        setContent { PhantomGhostApp(engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager, profileManager, authRepository, sessionManager, ProfileSyncService(), incomingVerificationUri) }
+        setContent {
+                PhantomGhostApp(
+                    engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager,
+                    profileManager, authRepository, sessionManager, ProfileSyncService(),
+                    incomingVerificationUri,
+                    onVerificationHandled = {
+                        val currentIntent = intent
+                        currentIntent.data = null
+                        setIntent(currentIntent)
+                        incomingVerificationUri = null
+                    }
+                )
+            }
     }
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
+private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?, onVerificationHandled: () -> Unit) {
     val context = LocalContext.current
     val screenStateHolder = rememberSaveableStateHolder()
     var activeAccountKey by rememberSaveable { mutableStateOf("unassigned") }
@@ -158,6 +170,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                     firstRunStage = FirstRunStage.AUTH
                 }
             }
+            onVerificationHandled()
         } else {
             val accessToken = runCatching { authRepository.currentAccessToken() }.getOrNull()
             val activeSession = sessionManager.load()
