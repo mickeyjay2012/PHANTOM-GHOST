@@ -416,6 +416,7 @@ fun MainAssistantScreen(
                     }
                     PhantomOrb(48.dp,state=orbState,loading=generating || voiceState.transcribing || voiceState.preparing,modifier=orbModifier)
                 }
+                val actionControlsEnabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing
                 PersonaToggle(activePersonaMode, enabled = actionControlsEnabled) { activePersonaMode = it }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = voiceState.error != null,
@@ -443,7 +444,6 @@ fun MainAssistantScreen(
                         ThoughtStreamItem(kind, item)
                     }
                 }
-                val actionControlsEnabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp), modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
                     OutlinedButton(onClick=onOpenMemory,enabled = actionControlsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("MEMORY",fontSize=8.sp,maxLines=1) }
                     OutlinedButton(onClick=onOpenModels,enabled = actionControlsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SYSTEM",fontSize=8.sp,maxLines=1) }
