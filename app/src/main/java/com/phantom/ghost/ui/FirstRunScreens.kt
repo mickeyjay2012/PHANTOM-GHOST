@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -39,7 +40,7 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun GhostNameSetupScreen(onContinue: (String) -> Unit) {
-    var name by remember { mutableStateOf("Phantom") }
+    var name by rememberSaveable { mutableStateOf("Phantom") }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
             .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
@@ -160,8 +161,8 @@ fun AlwaysAvailableSetupScreen(onChoice: (Boolean) -> Unit) {
 
 @Composable
 fun PersonalAddressSetupScreen(onContinue: (String, String) -> Unit) {
-    var preferredName by remember { mutableStateOf("") }
-    var selfReference by remember { mutableStateOf("") }
+    var preferredName by rememberSaveable { mutableStateOf("") }
+    var selfReference by rememberSaveable { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
             .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
@@ -211,10 +212,10 @@ fun GhostSettingsScreen(
     onSave: (String, String, String, Boolean) -> Unit,
     onSignOut: () -> Unit
 ) {
-    var ghostName by remember { mutableStateOf(profileManager.ghostName) }
-    var preferredName by remember { mutableStateOf(profileManager.preferredName) }
-    var selfReference by remember { mutableStateOf(profileManager.selfReference) }
-    var handsFree by remember { mutableStateOf(profileManager.handsFreeRequested) }
+    var ghostName by rememberSaveable { mutableStateOf(profileManager.ghostName) }
+    var preferredName by rememberSaveable { mutableStateOf(profileManager.preferredName) }
+    var selfReference by rememberSaveable { mutableStateOf(profileManager.selfReference) }
+    var handsFree by rememberSaveable { mutableStateOf(profileManager.handsFreeRequested) }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
             .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(20.dp),
