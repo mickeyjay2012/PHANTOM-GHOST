@@ -104,6 +104,7 @@ fun AuthFlowScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 OutlinedTextField(password, { password = it; error = null }, Modifier.fillMaxWidth(),
                     label = { Text("Password") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     visualTransformation = PasswordVisualTransformation())
             }
             if (!error.isNullOrBlank()) Text(error!!, color = PhantomColors.AlertRed, fontSize = 12.sp)
@@ -134,8 +135,9 @@ fun AuthFlowScreen(
                                 AuthStage.VERIFY -> repository.verifyEmail(email, code, fullName.trim(), username.trim())
                             }
                             when (result) {
-                                is AuthResult.Authenticated -> onAuthenticated(result.session)
+                                is AuthResult.Authenticated -> { password = ""; code = ""; onAuthenticated(result.session) }
                                 AuthResult.VerificationRequired -> {
+                                    password = ""
                                     stage = AuthStage.VERIFY
                                     info = "Verification code requested. Check your inbox and spam folder."
                                 }
