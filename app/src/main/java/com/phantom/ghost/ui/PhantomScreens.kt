@@ -55,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.ai.ChatMessage
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
@@ -407,10 +408,10 @@ fun MainAssistantScreen(
                     exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(140))
                 ) { voiceState.error?.let { error -> Text(error,Modifier.fillMaxWidth().padding(top=6.dp),color=Color(0xFFFF8585),fontSize=12.sp) } }
                 val lazyListState = rememberLazyListState()
-                val newestIndex = (entries.size - 1).coerceAtLeast(0)
-                val newestMessageId = entries.lastOrNull()
-                LaunchedEffect(newestMessageId, newestIndex) {
-                    if (entries.isNotEmpty()) lazyListState.animateScrollToItem(newestIndex)
+                // Animate once when a new row is appended. Do not restart the scroll animation
+                // for every streamed token update to the same response row.
+                LaunchedEffect(entries.size) {
+                    if (entries.isNotEmpty()) lazyListState.animateScrollToItem(entries.lastIndex)
                 }
                 LazyColumn(
                     state = lazyListState,
@@ -465,6 +466,8 @@ fun MainAssistantScreen(
                                         }
                                         if (response.isEmpty()) replaceLastEntry("No response was returned.")
                                         else onPlanCandidate(response.toString())
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
                                     } catch (error: Throwable) {
                                         replaceLastEntry("CORE STATUS: " + (error.message ?: error.javaClass.simpleName))
                                     } finally {
