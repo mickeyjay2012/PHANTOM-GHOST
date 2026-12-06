@@ -1,6 +1,7 @@
 package com.phantom.ghost.auth
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,6 +64,13 @@ fun AuthFlowScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+
+    BackHandler(enabled = stage != AuthStage.SIGN_UP) {
+        stage = AuthStage.SIGN_UP
+        code = ""
+        error = null
+        info = null
+    }
 
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
