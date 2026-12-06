@@ -262,6 +262,33 @@ fun VoiceprintEnrollmentScreen(onStart: () -> Unit, orbModifier: Modifier = Modi
 }
 
 @Composable
+fun LiveAudioWaveform(level: Float, modifier: Modifier = Modifier) {
+    val animatedLevel by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 90),
+        label = "live-microphone-level"
+    )
+    Canvas(modifier) {
+        val bars = 15
+        val centerY = size.height / 2f
+        val step = size.width / bars
+        val stroke = (step * 0.42f).coerceAtLeast(1.dp.toPx())
+        for (index in 0 until bars) {
+            val shape = 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(index * 0.68f))
+            val amplitude = (0.08f + animatedLevel * shape).coerceIn(0.08f, 1f)
+            val halfHeight = size.height * 0.46f * amplitude
+            val x = step * (index + 0.5f)
+            drawLine(
+                color = PhantomColors.GhostCyan.copy(alpha = 0.55f + 0.4f * amplitude),
+                start = Offset(x, centerY - halfHeight),
+                end = Offset(x, centerY + halfHeight),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+@Composable
 fun WaveformIcon(modifier: Modifier = Modifier) {
     val transition= rememberInfiniteTransition(label="wave")
     val phase by transition.animateFloat(0f,1f,infiniteRepeatable(tween(1000),RepeatMode.Restart),label="phase")
@@ -385,6 +412,10 @@ fun MainAssistantScreen(
                     Row(Modifier.padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                         if (voiceState.listening) {
                             TextButton(onClick=onStopListening) { Text("STOP",color=Color(0xFFFF8585)) }
+                            LiveAudioWaveform(
+                                level = voiceState.audioLevel,
+                                modifier = Modifier.width(62.dp).height(26.dp)
+                            )
                         } else {
                             TextButton(
                                 enabled=canSend && !generating && !voiceState.preparing && !voiceState.transcribing,
