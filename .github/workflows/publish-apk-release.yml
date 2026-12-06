@@ -16,7 +16,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       SUPABASE_URL: https://eklwfehokrhnzxjplccv.supabase.co
-      SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+      SUPABASE_ANON_KEY: sb_publishable_ns46S8ud2CLYCFdzh5R2lg_Pl0rFuCl
     steps:
       - name: Checkout tagged source
         uses: actions/checkout@v4
