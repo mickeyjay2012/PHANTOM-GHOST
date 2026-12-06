@@ -12,6 +12,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
@@ -161,7 +168,17 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                 if (firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT && showBanner) ProactiveBanner("PHANTOM GHOST is standing by.") { showBanner=false }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (firstRunStage != FirstRunStage.COMPLETE) {
-                        when (firstRunStage) {
+                        AnimatedContent(
+                            targetState = firstRunStage,
+                            transitionSpec = {
+                                (slideInVertically(initialOffsetY = { it / 7 }, animationSpec = tween(320)) +
+                                    fadeIn(tween(260)) + scaleIn(initialScale = 0.97f, animationSpec = tween(320))) togetherWith
+                                    (slideOutVertically(targetOffsetY = { -it / 10 }, animationSpec = tween(220)) +
+                                        fadeOut(tween(180)) + scaleOut(targetScale = 0.985f, animationSpec = tween(220)))
+                            },
+                            label = "phantom-first-run-transition"
+                        ) { stage ->
+                        when (stage) {
                             FirstRunStage.CHECK_SESSION -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                                 CircularProgressIndicator(color = PhantomColors.GhostCyan)
                             }
@@ -213,12 +230,21 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             }
                             FirstRunStage.COMPLETE -> Unit
                         }
+                        }
                     } else {
                         SharedTransitionLayout {
                             AnimatedContent(
                                 targetState = screen,
-                                transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-                                label = "phantom-screen-crossfade"
+                                transitionSpec = {
+                                    val movingForward = targetState.ordinal > initialState.ordinal
+                                    val enterOffset: (Int) -> Int = { width -> if (movingForward) width / 9 else -width / 9 }
+                                    val exitOffset: (Int) -> Int = { width -> if (movingForward) -width / 12 else width / 12 }
+                                    (slideInHorizontally(enterOffset, animationSpec = tween(320)) +
+                                        fadeIn(tween(260)) + scaleIn(initialScale = 0.985f, animationSpec = tween(320))) togetherWith
+                                        (slideOutHorizontally(exitOffset, animationSpec = tween(240)) +
+                                            fadeOut(tween(200)) + scaleOut(targetScale = 0.99f, animationSpec = tween(240)))
+                                },
+                                label = "phantom-screen-transition"
                             ) { targetScreen ->
                                 val orbSharedModifier = Modifier.sharedElement(
                                     rememberSharedContentState(key = "phantom-orb"),
@@ -312,7 +338,11 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                         }
                     }
                 }
-                if(firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT) {
+                AnimatedVisibility(
+                    visible = firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT,
+                    enter = slideInVertically(initialOffsetY = { it }, animationSpec = tween(300)) + fadeIn(tween(240)),
+                    exit = slideOutVertically(targetOffsetY = { it }, animationSpec = tween(220)) + fadeOut(tween(180))
+                ) {
                     NavigationBar(containerColor=PhantomColors.PhantomCharcoal, tonalElevation=0.dp) {
                         listOf(
                             Triple(PhantomScreen.ONBOARDING,"SETUP","⌂"),
@@ -322,12 +352,33 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             Triple(PhantomScreen.MODELS,"SYSTEM","▦"),
                             Triple(PhantomScreen.SETTINGS,"SETTINGS","⚙")
                         ).forEach { (target,label,icon) ->
-                            NavigationBarItem(selected=screen==target,onClick={screen=target},
-                                icon={Text(icon,color=if(screen==target) PhantomColors.GhostCyan else PhantomColors.Muted)},
-                                label={Text(label,style=PhantomType.label,fontSize=8.sp)},
+                            val selected = screen == target
+                            NavigationBarItem(
+                                selected=selected,
+                                onClick={ if (screen != target) screen=target },
+                                icon={
+                                    AnimatedContent(
+                                        targetState=selected,
+                                        transitionSpec={ fadeIn(tween(160)) + scaleIn(initialScale=.72f, animationSpec=tween(180)) togetherWith fadeOut(tween(120)) + scaleOut(targetScale=.82f, animationSpec=tween(120)) },
+                                        label="phantom-nav-icon"
+                                    ) { active ->
+                                        Text(icon,color=if(active) PhantomColors.GhostCyan else PhantomColors.Muted)
+                                    }
+                                },
+                                label={
+                                    AnimatedContent(
+                                        targetState=selected,
+                                        transitionSpec={ fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                        label="phantom-nav-label"
+                                    ) { active ->
+                                        Text(label,style=PhantomType.label,fontSize=8.sp,
+                                            color=if(active) PhantomColors.GhostCyan else PhantomColors.Muted)
+                                    }
+                                },
                                 colors=NavigationBarItemDefaults.colors(
                                     selectedIconColor=PhantomColors.GhostCyan,selectedTextColor=PhantomColors.GhostCyan,
-                                    indicatorColor=PhantomColors.GhostCyan.copy(alpha=.10f),unselectedTextColor=PhantomColors.Muted))
+                                    indicatorColor=PhantomColors.GhostCyan.copy(alpha=.12f),unselectedTextColor=PhantomColors.Muted)
+                            )
                         }
                     }
                 }
