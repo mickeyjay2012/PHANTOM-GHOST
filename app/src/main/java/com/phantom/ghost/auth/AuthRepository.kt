@@ -58,6 +58,7 @@ class SupabaseAuthRepository(
     }
 
     override suspend fun verifyEmail(email: String, sixDigitCode: String, fullName: String, username: String): AuthResult = withContext(Dispatchers.IO) {
+        if (!configured()) return@withContext AuthResult.Failure("NOT_CONFIGURED", "Configure SUPABASE_URL and SUPABASE_ANON_KEY.")
         if (!sixDigitCode.matches(Regex("^\\d{6}$"))) {
             return@withContext AuthResult.Failure("INVALID_VERIFICATION_CODE", "The code must contain exactly six digits.")
         }
@@ -69,6 +70,7 @@ class SupabaseAuthRepository(
     }
 
     override suspend fun verifyEmailLink(tokenHash: String, type: String): AuthResult = withContext(Dispatchers.IO) {
+        if (!configured()) return@withContext AuthResult.Failure("NOT_CONFIGURED", "Configure SUPABASE_URL and SUPABASE_ANON_KEY.")
         if (tokenHash.isBlank() || tokenHash.length > 512) {
             return@withContext AuthResult.Failure("INVALID_LINK", "The verification link is incomplete or invalid.")
         }
@@ -84,6 +86,7 @@ class SupabaseAuthRepository(
     }
 
     override suspend fun resendVerification(email: String): AuthResult = withContext(Dispatchers.IO) {
+        if (!configured()) return@withContext AuthResult.Failure("NOT_CONFIGURED", "Configure SUPABASE_URL and SUPABASE_ANON_KEY.")
         if (!validEmail(email)) return@withContext AuthResult.Failure("INVALID_EMAIL", "Enter a valid email address.")
         val payload = JSONObject().put("type", "signup").put("email", email.trim())
         val (status, body) = request("POST", "/auth/v1/resend", payload)
@@ -91,6 +94,9 @@ class SupabaseAuthRepository(
     }
 
     override suspend fun signIn(email: String, password: String): AuthResult = withContext(Dispatchers.IO) {
+        if (!configured()) return@withContext AuthResult.Failure("NOT_CONFIGURED", "Configure SUPABASE_URL and SUPABASE_ANON_KEY.")
+        if (!validEmail(email)) return@withContext AuthResult.Failure("INVALID_EMAIL", "Enter a valid email address.")
+        if (password.isBlank()) return@withContext AuthResult.Failure("MISSING_PASSWORD", "Enter your password.")
         val payload = JSONObject().put("email", email.trim()).put("password", password)
         val (status, body) = request("POST", "/auth/v1/token?grant_type=password", payload)
         if (status in 200..299 && body.optString("access_token").isNotBlank()) {
@@ -160,6 +166,7 @@ class SupabaseAuthRepository(
         }
         val lower = message.lowercase()
         val code = when {
+            status == 0 -> "NOT_CONFIGURED"
             status == 422 || "already registered" in lower || "already exists" in lower -> "USER_ALREADY_EXISTS"
             status == 401 || "invalid jwt" in lower || "invalid login credentials" in lower -> "INVALID_JWT_OR_CREDENTIALS"
             "email not confirmed" in lower -> "EMAIL_NOT_VERIFIED"
