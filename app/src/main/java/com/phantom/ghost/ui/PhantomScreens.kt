@@ -354,6 +354,12 @@ fun MainAssistantScreen(
         }
     }
     var generating by remember { mutableStateOf(false) }
+    LaunchedEffect(generating) {
+        if (generating) {
+            kotlinx.coroutines.delay(280L)
+            if (generating) state = AgentState.THINKING
+        }
+    }
     var lastVoiceTranscript by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(voiceState.transcript) {
         val transcript = voiceState.transcript.trim()
@@ -398,6 +404,7 @@ fun MainAssistantScreen(
                 }
                 val orbState = when {
                     voiceState.listening -> AgentState.LISTENING
+                    state == AgentState.ACTING -> AgentState.ACTING
                     generating || voiceState.voiceGenerating || voiceState.transcribing || voiceState.preparing -> AgentState.THINKING
                     else -> state
                 }
