@@ -154,6 +154,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     val downloadProgress by modelManager.downloadProgress.collectAsState()
     val modelError by modelManager.lastError.collectAsState()
     val voiceState by voiceVm.state.collectAsState()
+    LaunchedEffect(contextTokens) { voiceVm.setContextTokens(contextTokens) }
     val scope = rememberCoroutineScope()
     var pendingPersona by remember { mutableStateOf(PersonaMode.STANDARD) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
