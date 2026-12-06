@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,12 +37,20 @@ object PhantomShapes {
 }
 
 /**
- * Uses platform font fallbacks until the licensed Inter and JetBrains Mono font files
- * are bundled in res/font. Call sites are already separated by intended use.
+ * Variable TTF files are fetched from the official OFL-licensed upstreams by
+ * the downloadPhantomFonts Gradle task and packaged in res/font.
  */
 object PhantomType {
-    val PhantomMono = FontFamily.Monospace
-    val PhantomSans = FontFamily.SansSerif
+    val PhantomMono = FontFamily(
+        Font(com.phantom.ghost.R.font.jetbrains_mono_variable, FontWeight.Normal),
+        Font(com.phantom.ghost.R.font.jetbrains_mono_variable, FontWeight.Medium),
+        Font(com.phantom.ghost.R.font.jetbrains_mono_variable, FontWeight.Bold)
+    )
+    val PhantomSans = FontFamily(
+        Font(com.phantom.ghost.R.font.inter_variable, FontWeight.Normal),
+        Font(com.phantom.ghost.R.font.inter_variable, FontWeight.Medium),
+        Font(com.phantom.ghost.R.font.inter_variable, FontWeight.Bold)
+    )
     val label = TextStyle(
         fontFamily = PhantomMono,
         fontSize = 10.sp,
