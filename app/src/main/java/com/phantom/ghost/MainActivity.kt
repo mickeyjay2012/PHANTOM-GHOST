@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity() {
         val profileManager = ProfileManager(applicationContext)
         val sessionManager = SessionManager(applicationContext)
         val authRepository = SupabaseAuthRepository(sessionManager)
+        val profileSyncService = ProfileSyncService()
         val embeddingEngine = EmbeddingEngine(applicationContext)
         val memoryManager = LocalMemoryManager(applicationContext, embeddingEngine, profileManager)
         val engine = LlamaEngine(
@@ -120,7 +121,7 @@ class MainActivity : ComponentActivity() {
         setContent {
                 PhantomGhostApp(
                     engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager,
-                    profileManager, authRepository, sessionManager, ProfileSyncService(),
+                    profileManager, authRepository, sessionManager, profileSyncService,
                     incomingVerificationUri,
                     onVerificationHandled = {
                         val currentIntent = intent
