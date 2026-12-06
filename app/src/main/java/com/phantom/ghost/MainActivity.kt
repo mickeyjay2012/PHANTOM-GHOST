@@ -402,6 +402,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     authRepository.signOut()
                                     screen = PhantomScreen.ASSISTANT
                                     showAction = false
+                                    pendingPlan = null
                                     firstRunStage = FirstRunStage.AUTH
                                 }
                             }
