@@ -398,9 +398,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     // Clear in-memory conversation context and saved UI state before
                                     // another account can enter this process.
                                     engine.reset()
-                                    PhantomScreen.values().forEach { savedScreen ->
-                                        screenStateHolder.removeState("$activeAccountKey:${savedScreen.name}")
-                                    }
+                                    screenStateHolder.removeState("$activeAccountKey:${PhantomScreen.ASSISTANT.name}")
                                     authRepository.signOut()
                                     screen = PhantomScreen.ASSISTANT
                                     showAction = false
