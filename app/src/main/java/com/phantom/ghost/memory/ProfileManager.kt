@@ -50,8 +50,33 @@ class ProfileManager(context: Context) {
         get() = preferences.getBoolean(KEY_ONBOARDING_COMPLETE, false)
         set(value) { check(preferences.edit().putBoolean(KEY_ONBOARDING_COMPLETE, value).commit()) }
 
+    /**
+     * Keeps device-local memories and voice profiles isolated per signed-in account.
+     * Returns true only when this same account has already completed local onboarding.
+     */
+    fun activateAccount(userId: String): Boolean = synchronized(this) {
+        require(userId.isNotBlank()) { "A signed-in account ID is required." }
+        val existing = preferences.getString(KEY_ACCOUNT_USER_ID, null)
+        if (existing == userId) return@synchronized onboardingComplete
+
+        val updated = preferences.edit()
+            .putString(KEY_ACCOUNT_USER_ID, userId)
+            .putString(KEY_PROFILE, UUID.randomUUID().toString())
+            .putString(KEY_GHOST_NAME, "Phantom")
+            .putString(KEY_PREFERRED_NAME, "")
+            .putString(KEY_SELF_REFERENCE, "")
+            .putBoolean(KEY_AUTO_LEARN, false)
+            .putBoolean(KEY_HANDS_FREE_REQUESTED, false)
+            .putBoolean(KEY_VOICE_INPUT_ENABLED, false)
+            .putBoolean(KEY_ONBOARDING_COMPLETE, false)
+            .commit()
+        check(updated) { "Could not initialize the local profile for this account." }
+        false
+    }
+
     companion object {
         private const val KEY_PROFILE = "local_profile_id"
+        private const val KEY_ACCOUNT_USER_ID = "account_user_id"
         private const val KEY_AUTO_LEARN = "auto_learn_enabled"
         private const val KEY_GHOST_NAME = "ghost_name"
         private const val KEY_PREFERRED_NAME = "preferred_name"
