@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -487,16 +488,36 @@ fun PersonaToggle(mode: PersonaMode, enabled: Boolean = true, onModeChange: (Per
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         val standardSelected = mode == PersonaMode.STANDARD
+        val standardBorder by animateColorAsState(
+            targetValue = if (standardSelected) PhantomColors.GhostWhite else PhantomColors.Muted.copy(alpha = .35f),
+            animationSpec = tween(220),
+            label = "persona-standard-border"
+        )
+        val alternateBorder by animateColorAsState(
+            targetValue = if (!standardSelected) PhantomColors.GhostCyan else PhantomColors.PhantomPurple.copy(alpha = .45f),
+            animationSpec = tween(220),
+            label = "persona-alternate-border"
+        )
+        val standardFill by animateColorAsState(
+            targetValue = if (standardSelected) PhantomColors.GhostWhite.copy(alpha = .10f) else Color.Transparent,
+            animationSpec = tween(220),
+            label = "persona-standard-fill"
+        )
+        val alternateFill by animateColorAsState(
+            targetValue = if (!standardSelected) PhantomColors.PhantomPurple.copy(alpha = .18f) else Color.Transparent,
+            animationSpec = tween(220),
+            label = "persona-alternate-fill"
+        )
         OutlinedButton(
             onClick = { onModeChange(PersonaMode.STANDARD) },
             enabled = enabled,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(
-                1.dp, if (standardSelected) PhantomColors.GhostWhite else PhantomColors.Muted.copy(alpha = .35f)
+                1.dp, standardBorder
             ),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = if (standardSelected) PhantomColors.GhostWhite.copy(alpha = .10f) else Color.Transparent
+                containerColor = standardFill
             )
         ) { Text("STANDARD", style = PhantomType.label, color = PhantomColors.GhostWhite) }
         OutlinedButton(
@@ -505,10 +526,10 @@ fun PersonaToggle(mode: PersonaMode, enabled: Boolean = true, onModeChange: (Per
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(
-                1.dp, if (!standardSelected) PhantomColors.GhostCyan else PhantomColors.PhantomPurple.copy(alpha = .45f)
+                1.dp, alternateBorder
             ),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = if (!standardSelected) PhantomColors.PhantomPurple.copy(alpha = .18f) else Color.Transparent
+                containerColor = alternateFill
             )
         ) { Text("UNRESTRICTED", style = PhantomType.label, color = PhantomColors.GhostCyan) }
     }
