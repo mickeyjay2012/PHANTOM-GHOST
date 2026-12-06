@@ -381,7 +381,7 @@ fun MainAssistantScreen(
                 }
                 val orbState = when {
                     voiceState.listening -> AgentState.LISTENING
-                    generating || voiceState.transcribing || voiceState.preparing -> AgentState.THINKING
+                    generating || voiceState.voiceGenerating || voiceState.transcribing || voiceState.preparing -> AgentState.THINKING
                     else -> state
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -391,6 +391,7 @@ fun MainAssistantScreen(
                             voiceState.preparing -> "Preparing Whisper model…"
                             voiceState.listening -> "LISTENING · Speak now"
                             voiceState.transcribing -> "Transcribing audio…"
+                            voiceState.voiceGenerating -> "Generating voice response…"
                             generating -> "Generating response…"
                             canSend -> "Ready when you are."
                             else -> modelStatusLabel
@@ -398,7 +399,7 @@ fun MainAssistantScreen(
                     }
                     PhantomOrb(48.dp,state=orbState,loading=generating || voiceState.transcribing || voiceState.preparing,modifier=orbModifier)
                 }
-                PersonaToggle(activePersonaMode, enabled = !generating && !voiceState.listening && !voiceState.preparing) { activePersonaMode = it }
+                PersonaToggle(activePersonaMode, enabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing) { activePersonaMode = it }
                 androidx.compose.animation.AnimatedVisibility(
                     visible = voiceState.transcript.isNotBlank(),
                     enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.expandVertically(animationSpec = tween(220)),
@@ -442,7 +443,7 @@ fun MainAssistantScreen(
                             )
                         } else {
                             TextButton(
-                                enabled=canSend && !generating && !voiceState.preparing && !voiceState.transcribing,
+                                enabled=canSend && !generating && !voiceState.voiceGenerating && !voiceState.preparing && !voiceState.transcribing,
                                 onClick={onStartListening(activePersonaMode)}
                             ) { Text("🎙",fontSize=18.sp,color=PhantomColors.GhostCyan) }
                         }
@@ -450,7 +451,7 @@ fun MainAssistantScreen(
                             placeholder={Text("Type a message…",fontSize=13.sp)},singleLine=true,
                             colors=OutlinedTextFieldDefaults.colors(unfocusedBorderColor=Color.Transparent,focusedBorderColor=Color.Transparent))
                         TextButton(
-                            enabled = message.isNotBlank() && !generating && canSend && !voiceState.listening && !voiceState.transcribing,
+                            enabled = message.isNotBlank() && !generating && !voiceState.voiceGenerating && !voiceState.preparing && canSend && !voiceState.listening && !voiceState.transcribing,
                             onClick = {
                                 val input = message.trim()
                                 lastUserMessage = input
@@ -630,7 +631,7 @@ fun SmartNotificationBanner(text: String, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) {
             Text("GHOST NOTICE",style=PhantomType.label,color=PhantomColors.GhostCyan)
             Text(text,color=PhantomColors.GhostWhite,fontSize=12.sp)
-            Text("TAP TO VIEW",style=PhantomType.label,color=PhantomColors.Muted)
+            Text("TAP TO DISMISS",style=PhantomType.label,color=PhantomColors.Muted)
         }
     }
 }
