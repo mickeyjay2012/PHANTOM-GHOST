@@ -124,6 +124,8 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
         val onboardingComplete = profileManager.activateAccount(userId)
         engine.updateGhostName(profileManager.ghostName)
         engine.updateUserAddress(profileManager.preferredName, profileManager.selfReference)
+        if (profileManager.autoLearnEnabled) MemoryWorkerScheduler.schedule(context)
+        else MemoryWorkerScheduler.cancel(context)
         return onboardingComplete
     }
     val modelStatus by modelManager.modelState.collectAsState()
