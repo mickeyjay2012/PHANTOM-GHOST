@@ -29,6 +29,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -52,6 +54,7 @@ import com.phantom.ghost.ai.TokenCounter
 import com.phantom.ghost.ai.ConversationSummarizer
 import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.ai.PersonaManager
+import com.phantom.ghost.ai.GenerationConfig
 import com.phantom.ghost.audio.AudioRecorder
 import com.phantom.ghost.audio.KotlinPhonemizer
 import com.phantom.ghost.audio.PiperEngine
@@ -116,6 +119,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
     val context = LocalContext.current
+    val screenStateHolder = rememberSaveableStateHolder()
     val modelStatus by modelManager.modelState.collectAsState()
     val downloadProgress by modelManager.downloadProgress.collectAsState()
     val modelError by modelManager.lastError.collectAsState()
@@ -159,6 +163,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     }
     LaunchedEffect(modelManager) { modelManager.checkModelPresence() }
     var screen by remember { mutableStateOf(PhantomScreen.ASSISTANT) }
+    var contextTokens by rememberSaveable { mutableIntStateOf(1024) }
     var showAction by remember { mutableStateOf(false) }
     var pendingPlan by remember { mutableStateOf<GhostPlan?>(null) }
     var showBanner by remember { mutableStateOf(true) }
@@ -252,13 +257,18 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 },
                                 label = "phantom-screen-transition"
                             ) { targetScreen ->
+                                screenStateHolder.SaveableStateProvider(targetScreen.name) {
                                 val orbSharedModifier = Modifier.sharedElement(
                                     rememberSharedContentState(key = "phantom-orb"),
                                     animatedVisibilityScope = this
                                 )
                                 when(targetScreen) {
                         PhantomScreen.ONBOARDING -> OnboardingScreen(
-                            onContinue = { screen=PhantomScreen.VOICE },
+                            onContinue = { name ->
+                                profileManager.ghostName = name
+                                engine.updateGhostName(name)
+                                screen = PhantomScreen.VOICE
+                            },
                             orbModifier = orbSharedModifier
                         )
                         PhantomScreen.VOICE -> VoiceprintEnrollmentScreen(
@@ -287,7 +297,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 else micPermission.launch(Manifest.permission.RECORD_AUDIO)
                             },
                             onStopListening={voiceVm.stopListening()},
-                            onSend={input, mode -> engine.generateResponse(input, mode)},
+                            onSend={input, mode -> engine.generateResponse(input, mode, GenerationConfig(contextTokens = contextTokens))},
                             onPlanCandidate={ raw ->
                                 GhostPlanParser.parse(raw)?.let { plan -> pendingPlan = plan; showAction = true }
                             },
@@ -324,6 +334,8 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                         )
                         PhantomScreen.MODELS -> SystemHealthScreen(
                             status=modelStatus, progress=downloadProgress, error=modelError,
+                            contextTokens = contextTokens,
+                            onContextTokensChange = { contextTokens = it },
                             whisperModelLabel=voiceState.activeWhisperModel,
                             voiceProvenance=voiceState.ttsProvenance,
                             onDownloadOrLoad={
@@ -337,8 +349,9 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     }
                                 }
                             },
-                            onForceRedownload={scope.launch { modelManager.forceRedownload() }}
+                            onForceRedownload={scope.launch { engine.unloadModel(); modelManager.forceRedownload() }}
                         )
+                                }
                                 }
                             }
                         }
