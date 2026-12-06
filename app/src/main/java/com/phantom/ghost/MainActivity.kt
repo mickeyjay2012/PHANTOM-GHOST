@@ -136,7 +136,9 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
             val type = verificationUri.getQueryParameter("type").orEmpty()
             when (val result = authRepository.verifyEmailLink(tokenHash, type)) {
                 is com.phantom.ghost.auth.AuthResult.Authenticated -> {
-                    firstRunStage = FirstRunStage.NAME_GHOST
+                    firstRunStage = if (profileManager.activateAccount(result.session.userId)) {
+                        FirstRunStage.COMPLETE
+                    } else FirstRunStage.NAME_GHOST
                 }
                 is com.phantom.ghost.auth.AuthResult.Failure -> {
                     firstRunStage = FirstRunStage.AUTH
@@ -148,8 +150,10 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
             }
         } else {
             val accessToken = runCatching { authRepository.currentAccessToken() }.getOrNull()
-            firstRunStage = if (accessToken != null) {
-                if (profileManager.onboardingComplete) FirstRunStage.COMPLETE else FirstRunStage.NAME_GHOST
+            val activeSession = sessionManager.load()
+            firstRunStage = if (accessToken != null && activeSession != null) {
+                if (profileManager.activateAccount(activeSession.userId)) FirstRunStage.COMPLETE
+                else FirstRunStage.NAME_GHOST
             } else FirstRunStage.AUTH
         }
     }
@@ -193,7 +197,11 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             FirstRunStage.CHECK_SESSION -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                                 CircularProgressIndicator(color = PhantomColors.GhostCyan)
                             }
-                            FirstRunStage.AUTH -> AuthFlowScreen(authRepository) { firstRunStage = FirstRunStage.NAME_GHOST }
+                            FirstRunStage.AUTH -> AuthFlowScreen(authRepository) { session ->
+                                firstRunStage = if (profileManager.activateAccount(session.userId)) {
+                                    FirstRunStage.COMPLETE
+                                } else FirstRunStage.NAME_GHOST
+                            }
                             FirstRunStage.NAME_GHOST -> GhostNameSetupScreen { name ->
                                 profileManager.ghostName = name
                                 engine.updateGhostName(name)
@@ -326,7 +334,6 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             onSignOut = {
                                 scope.launch {
                                     authRepository.signOut()
-                                    profileManager.onboardingComplete = false
                                     firstRunStage = FirstRunStage.AUTH
                                     screen = PhantomScreen.ASSISTANT
                                 }
