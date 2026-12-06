@@ -245,9 +245,9 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     val movingForward = targetState.ordinal > initialState.ordinal
                                     val enterOffset: (Int) -> Int = { width -> if (movingForward) width / 9 else -width / 9 }
                                     val exitOffset: (Int) -> Int = { width -> if (movingForward) -width / 12 else width / 12 }
-                                    (slideInHorizontally(enterOffset, animationSpec = tween(320)) +
+                                    (slideInHorizontally(initialOffsetX = enterOffset, animationSpec = tween(320)) +
                                         fadeIn(tween(260)) + scaleIn(initialScale = 0.985f, animationSpec = tween(320))) togetherWith
-                                        (slideOutHorizontally(exitOffset, animationSpec = tween(240)) +
+                                        (slideOutHorizontally(targetOffsetX = exitOffset, animationSpec = tween(240)) +
                                             fadeOut(tween(200)) + scaleOut(targetScale = 0.99f, animationSpec = tween(240)))
                                 },
                                 label = "phantom-screen-transition"
