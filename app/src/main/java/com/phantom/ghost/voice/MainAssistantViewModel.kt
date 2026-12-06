@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -53,6 +54,8 @@ class MainAssistantViewModel(
 ) : ViewModel() {
     private val vad = VoiceActivityDetector()
     private val finishing = AtomicBoolean(false)
+    private var captureJob: Job? = null
+    private var processingJob: Job? = null
     private var persona = PersonaMode.STANDARD
     private val mutableState = MutableStateFlow(VoiceUiState())
     val state: StateFlow<VoiceUiState> = mutableState.asStateFlow()
@@ -115,7 +118,7 @@ class MainAssistantViewModel(
             preparing = true, transcript = "", response = "", error = null,
             listening = false, transcribing = false, voiceGenerating = false, thoughtEvents = emptyList()
         )
-        viewModelScope.launch {
+        captureJob = viewModelScope.launch {
             try {
                 val version = models.ensureModelLoaded(whisper)
                 mutableState.value = mutableState.value.copy(activeWhisperModel = version)
@@ -146,7 +149,7 @@ class MainAssistantViewModel(
 
     private fun finishSpeech() {
         if (!finishing.compareAndSet(false, true)) return
-        viewModelScope.launch {
+        processingJob = viewModelScope.launch {
             try {
                 val pcm = recorder.stopAndSnapshot()
                 mutableState.value = mutableState.value.copy(listening = false, transcribing = true)
@@ -198,7 +201,7 @@ class MainAssistantViewModel(
 
     private fun finishSilence() {
         if (!finishing.compareAndSet(false, true)) return
-        viewModelScope.launch {
+        processingJob = viewModelScope.launch {
             try {
                 recorder.stopAndSnapshot()
                 mutableState.value = mutableState.value.copy(
@@ -219,8 +222,32 @@ class MainAssistantViewModel(
         }
     }
 
-    override fun onCleared() {
+    /** Cancels capture/transcription/response when the user leaves the assistant interface. */
+    fun cancelVoiceInteraction() {
+        captureJob?.cancel()
+        processingJob?.cancel()
+        captureJob = null
+        processingJob = null
         recorder.cancel()
+        finishing.set(false)
+        vad.reset()
+        mutableState.value = mutableState.value.copy(
+            preparing = false,
+            listening = false,
+            transcribing = false,
+            voiceGenerating = false,
+            transcript = "",
+            response = "",
+            error = null,
+            audioLevel = 0f,
+            thoughtEvents = emptyList(),
+            voiceLockActive = false,
+            voiceMismatch = false
+        )
+    }
+
+    override fun onCleared() {
+        cancelVoiceInteraction()
         piper.close()
         super.onCleared()
     }
