@@ -1,0 +1,57 @@
+name: Publish PHANTOM GHOST APK Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      SUPABASE_URL: https://eklwfehokrhnzxjplccv.supabase.co
+      SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Accept SDK licences and install pinned Android packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;25.2.9519653" \
+            "cmake;3.22.1"
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+      - name: Generate pinned offline TTS assets
+        run: python3 scripts/generate_tts_assets.py
+      - name: Run unit tests
+        run: gradle :app:testDebugUnitTest --stacktrace
+      - name: Build installable universal APK
+        run: |
+          set -euo pipefail
+          gradle :app:assembleDebug --stacktrace
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/PHANTOM-GHOST.apk
+          test -s dist/PHANTOM-GHOST.apk
+      - name: Publish permanent GitHub Release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PHANTOM GHOST ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/PHANTOM-GHOST.apk
