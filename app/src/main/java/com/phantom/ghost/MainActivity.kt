@@ -139,7 +139,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voiceVm.startListening(pendingPersona)
     }
-    var firstRunStage by remember { mutableStateOf(FirstRunStage.CHECK_SESSION) }
+    var firstRunStage by rememberSaveable { mutableStateOf(FirstRunStage.CHECK_SESSION) }
     LaunchedEffect(authRepository, verificationUri) {
         if (verificationUri != null) {
             val tokenHash = verificationUri.getQueryParameter("token_hash").orEmpty()
@@ -176,7 +176,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
         if (calendarGranted) proactiveMonitor.schedule()
     }
     LaunchedEffect(modelManager) { modelManager.checkModelPresence() }
-    var screen by remember { mutableStateOf(PhantomScreen.ASSISTANT) }
+    var screen by rememberSaveable { mutableStateOf(PhantomScreen.ASSISTANT) }
     var contextTokens by rememberSaveable { mutableIntStateOf(1024) }
     var showAction by remember { mutableStateOf(false) }
     var pendingPlan by remember { mutableStateOf<GhostPlan?>(null) }
