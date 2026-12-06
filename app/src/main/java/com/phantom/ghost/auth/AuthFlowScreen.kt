@@ -33,6 +33,7 @@ import com.phantom.ghost.ui.PhantomColors
 import com.phantom.ghost.ui.PhantomOrb
 import com.phantom.ghost.ui.PhantomType
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 private enum class AuthStage { SIGN_IN, SIGN_UP, VERIFY }
 
@@ -139,6 +140,8 @@ fun AuthFlowScreen(
                                 }
                                 is AuthResult.Failure -> error = result.message
                             }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (failure: Throwable) {
                             error = failure.message ?: "Authentication failed. Please try again."
                         } finally {
@@ -160,7 +163,9 @@ fun AuthFlowScreen(
                                     is AuthResult.Failure -> error = result.message
                                     is AuthResult.Authenticated -> onAuthenticated(result.session)
                                 }
-                            } catch (failure: Throwable) {
+                            } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Throwable) {
                                 error = failure.message ?: "Could not resend the code."
                             } finally {
                                 busy = false
