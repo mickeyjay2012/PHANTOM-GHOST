@@ -156,6 +156,25 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     val voiceState by voiceVm.state.collectAsState()
     LaunchedEffect(contextTokens) { voiceVm.setContextTokens(contextTokens) }
     val scope = rememberCoroutineScope()
+    fun syncProfile() {
+        scope.launch {
+            val accessToken = authRepository.currentAccessToken()
+            val localSession = sessionManager.load()
+            if (localSession == null || accessToken.isNullOrBlank()) {
+                Toast.makeText(context, "Profile saved on this device. Sign in again to sync it.", Toast.LENGTH_LONG).show()
+            } else {
+                profileSyncService.upsertProfile(
+                    userId = localSession.userId,
+                    localProfileId = profileManager.localProfileId,
+                    displayName = profileManager.preferredName.ifBlank { profileManager.ghostName },
+                    ghostName = profileManager.ghostName,
+                    accessToken = accessToken
+                ).onFailure {
+                    Toast.makeText(context, it.message ?: "Profile sync failed.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     var pendingPersona by remember { mutableStateOf(PersonaMode.STANDARD) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voiceVm.startListening(pendingPersona)
@@ -255,25 +274,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             FirstRunStage.NAME_GHOST -> GhostNameSetupScreen { name ->
                                 profileManager.ghostName = name
                                 engine.updateGhostName(name)
-                                // Profile sync intentionally happens only after the Ghost name is submitted.
-                                scope.launch {
-                                    val localSession = sessionManager.load()
-                                    val accessToken = authRepository.currentAccessToken()
-                                    if (localSession == null || accessToken.isNullOrBlank()) {
-                                        Toast.makeText(context, "Ghost saved on this device. Sign in again to sync your profile.", Toast.LENGTH_LONG).show()
-                                    } else {
-                                        val sync = profileSyncService.upsertProfile(
-                                            userId = localSession.userId,
-                                            localProfileId = profileManager.localProfileId,
-                                            displayName = profileManager.preferredName.ifBlank { name },
-                                            ghostName = name,
-                                            accessToken = accessToken
-                                        )
-                                        sync.onFailure {
-                                            Toast.makeText(context, it.message ?: "Profile sync failed.", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                }
+                                syncProfile()
                                 firstRunStage = FirstRunStage.LOGO_REVEAL
                             }
                             FirstRunStage.LOGO_REVEAL -> PhantomLogoRevealScreen { firstRunStage = FirstRunStage.VOICE_SETUP }
@@ -295,6 +296,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 profileManager.selfReference = reference
                                 engine.updateUserAddress(preferred, reference)
                                 profileManager.onboardingComplete = true
+                                syncProfile()
                                 firstRunStage = FirstRunStage.COMPLETE
                             }
                             FirstRunStage.COMPLETE -> Unit
@@ -325,6 +327,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             onContinue = { name ->
                                 profileManager.ghostName = name
                                 engine.updateGhostName(name)
+                                syncProfile()
                                 screen = PhantomScreen.VOICE
                             },
                             orbModifier = orbSharedModifier
@@ -380,6 +383,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 profileManager.handsFreeRequested = handsFree
                                 engine.updateGhostName(ghost)
                                 engine.updateUserAddress(preferred, reference)
+                                syncProfile()
                             },
                             onSignOut = {
                                 scope.launch {
