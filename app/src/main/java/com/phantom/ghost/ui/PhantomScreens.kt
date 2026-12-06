@@ -638,15 +638,24 @@ fun ModelManagerScreen(
     voiceProvenance: String = "LJSpeech voice not loaded",
     error: String?,
     onDownloadOrLoad: () -> Unit,
-    onForceRedownload: () -> Unit
+    onForceRedownload: () -> Unit,
+    contextTokens: Int = 1024,
+    onContextTokensChange: (Int) -> Unit = {}
 ) {
-    var context by remember { mutableFloatStateOf(1024f) }
+    var confirmRedownload by remember { mutableStateOf(false) }
     val androidContext = LocalContext.current
-    val memoryInfo = remember { ActivityManager.MemoryInfo() }
+    var memoryInfo by remember { mutableStateOf(ActivityManager.MemoryInfo()) }
     val activityManager = remember {
         androidContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     }
-    activityManager.getMemoryInfo(memoryInfo)
+    LaunchedEffect(activityManager) {
+        while (true) {
+            val sample = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(sample)
+            memoryInfo = sample
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
     val totalRamGb = memoryInfo.totalMem / (1024f * 1024f * 1024f)
     val usedRamGb = (memoryInfo.totalMem - memoryInfo.availMem) / (1024f * 1024f * 1024f)
     val ramFraction = if (memoryInfo.totalMem > 0L) {
@@ -704,7 +713,7 @@ fun ModelManagerScreen(
                     status == com.phantom.ghost.model.ModelStatus.READY,
                 onClick = onDownloadOrLoad
             )
-            OutlinedButton(onClick=onForceRedownload, modifier=Modifier.fillMaxWidth(),
+            OutlinedButton(onClick={ confirmRedownload = true }, modifier=Modifier.fillMaxWidth(),
                 enabled=status != com.phantom.ghost.model.ModelStatus.DOWNLOADING &&
                     status != com.phantom.ghost.model.ModelStatus.VERIFYING) {
                 Text("FORCE RE-DOWNLOAD",color=PhantomColors.Muted)
@@ -721,11 +730,24 @@ fun ModelManagerScreen(
             Text("LJSpeech medium is primary; high is the fallback. The model revision and dataset provenance are recorded when a voice loads.",fontSize=11.sp,color=PhantomColors.Muted)
         }
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("CONTEXT WINDOW  ${context.toInt()} TOKENS",style=PhantomType.label,color=PhantomColors.GhostCyan)
-            Slider(value=context,onValueChange={context=it},valueRange=512f..2048f,steps=2)
-            Text("A 3B Q4 model can exceed available memory on some 4 GB devices. Loading is explicit; use a smaller model if Android reports memory pressure.",
+            Text("HISTORY BUDGET  $contextTokens TOKENS",style=PhantomType.label,color=PhantomColors.GhostCyan)
+            Slider(value=contextTokens.toFloat(),onValueChange={onContextTokensChange(it.toInt())},valueRange=512f..2048f,steps=2)
+            Text("Controls how much recent conversation is retained before summarization. The model's native context allocation remains fixed. A 3B Q4 model can exceed available memory on some 4 GB devices.",
                 fontSize=12.sp,color=PhantomColors.Muted)
         }
+    }
+    if (confirmRedownload) {
+        AlertDialog(
+            onDismissRequest = { confirmRedownload = false },
+            title = { Text("Re-download the local model?") },
+            text = { Text("The currently loaded model will be unloaded and its local file deleted. You will need to download and verify it again before using the assistant.") },
+            confirmButton = {
+                TextButton(onClick = { confirmRedownload = false; onForceRedownload() }) {
+                    Text("UNLOAD & DELETE", color = PhantomColors.AlertRed)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmRedownload = false }) { Text("CANCEL") } }
+        )
     }
 }
 
