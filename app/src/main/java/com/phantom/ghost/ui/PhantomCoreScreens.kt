@@ -77,7 +77,9 @@ fun SystemHealthScreen(
     whisperModelLabel: String = "Not loaded",
     voiceProvenance: String = "Voice output not loaded",
     onDownloadOrLoad: () -> Unit,
-    onForceRedownload: () -> Unit
+    onForceRedownload: () -> Unit,
+    contextTokens: Int = 1024,
+    onContextTokensChange: (Int) -> Unit = {}
 ) {
     ModelManagerScreen(
         status = status,
@@ -86,7 +88,9 @@ fun SystemHealthScreen(
         voiceProvenance = voiceProvenance,
         error = error,
         onDownloadOrLoad = onDownloadOrLoad,
-        onForceRedownload = onForceRedownload
+        onForceRedownload = onForceRedownload,
+        contextTokens = contextTokens,
+        onContextTokensChange = onContextTokensChange
     )
 }
 
