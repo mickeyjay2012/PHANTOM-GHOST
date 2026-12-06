@@ -38,7 +38,8 @@ data class VoiceUiState(
     val thoughtEvents: List<String> = emptyList(),
     val ttsProvenance: String = "LJSpeech voice not loaded",
     val snackbarMessage: String? = null,
-    val audioLevel: Float = 0f
+    val audioLevel: Float = 0f,
+    val voiceGenerating: Boolean = false
 )
 
 class MainAssistantViewModel(
@@ -112,7 +113,7 @@ class MainAssistantViewModel(
         finishing.set(false)
         mutableState.value = mutableState.value.copy(
             preparing = true, transcript = "", response = "", error = null,
-            listening = false, transcribing = false, thoughtEvents = emptyList()
+            listening = false, transcribing = false, voiceGenerating = false, thoughtEvents = emptyList()
         )
         viewModelScope.launch {
             try {
@@ -152,7 +153,7 @@ class MainAssistantViewModel(
                 check(pcm.isNotEmpty()) { "No audio was captured." }
                 val text = withContext(Dispatchers.IO) { whisper.transcribeSamples(pcm) }.trim()
                 check(text.isNotBlank()) { "No speech was recognized. Try again closer to the microphone." }
-                mutableState.value = mutableState.value.copy(transcribing = false, transcript = text)
+                mutableState.value = mutableState.value.copy(transcribing = false, transcript = text, voiceGenerating = true)
                 val speechChannel = Channel<String>(capacity = 64)
                 val speechFlow = speechChannel.receiveAsFlow()
                 val speechJob = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -184,10 +185,11 @@ class MainAssistantViewModel(
                 throw cancelled
             } catch (error: Throwable) {
                 mutableState.value = mutableState.value.copy(
-                    listening = false, transcribing = false,
+                    listening = false, transcribing = false, voiceGenerating = false,
                     error = error.message ?: "Voice processing failed."
                 )
             } finally {
+                mutableState.value = mutableState.value.copy(voiceGenerating = false)
                 finishing.set(false)
                 vad.reset()
             }
@@ -200,7 +202,7 @@ class MainAssistantViewModel(
             try {
                 recorder.stopAndSnapshot()
                 mutableState.value = mutableState.value.copy(
-                    preparing = false, listening = false,
+                    preparing = false, listening = false, voiceGenerating = false,
                     error = "No speech detected after 5 seconds. Tap the microphone to try again."
                 )
             } catch (cancelled: CancellationException) {
