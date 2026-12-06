@@ -120,7 +120,9 @@ class MainActivity : ComponentActivity() {
 private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voiceVm: MainAssistantViewModel, actionExecutor: ActionExecutor, proactiveMonitor: ProactiveMonitor, memoryManager: LocalMemoryManager, profileManager: ProfileManager, authRepository: AuthRepository, sessionManager: SessionManager, profileSyncService: ProfileSyncService, verificationUri: Uri?) {
     val context = LocalContext.current
     val screenStateHolder = rememberSaveableStateHolder()
+    var activeAccountKey by rememberSaveable { mutableStateOf("unassigned") }
     fun activateAccountProfile(userId: String): Boolean {
+        activeAccountKey = userId
         val onboardingComplete = profileManager.activateAccount(userId)
         engine.updateGhostName(profileManager.ghostName)
         engine.updateUserAddress(profileManager.preferredName, profileManager.selfReference)
@@ -273,7 +275,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                 },
                                 label = "phantom-screen-transition"
                             ) { targetScreen ->
-                                screenStateHolder.SaveableStateProvider(targetScreen.name) {
+                                screenStateHolder.SaveableStateProvider("$activeAccountKey:${targetScreen.name}") {
                                 val orbSharedModifier = Modifier.sharedElement(
                                     rememberSharedContentState(key = "phantom-orb"),
                                     animatedVisibilityScope = this
