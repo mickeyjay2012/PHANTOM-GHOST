@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phantom.ghost.ai.ChatMessage
 import com.phantom.ghost.ai.LlamaEngine
+import com.phantom.ghost.ai.GenerationConfig
 import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.audio.AudioRecorder
 import com.phantom.ghost.audio.PiperEngine
@@ -54,6 +55,7 @@ class MainAssistantViewModel(
 ) : ViewModel() {
     private val vad = VoiceActivityDetector()
     private val finishing = AtomicBoolean(false)
+    @Volatile private var contextTokens: Int = 1024
     private var captureJob: Job? = null
     private var processingJob: Job? = null
     private var persona = PersonaMode.STANDARD
@@ -77,6 +79,10 @@ class MainAssistantViewModel(
                 }
             }
         }
+    }
+
+    fun setContextTokens(value: Int) {
+        contextTokens = value.coerceIn(512, 2048)
     }
 
     fun pinMessage(message: ChatMessage) {
@@ -175,7 +181,7 @@ class MainAssistantViewModel(
                 }
                 val response = StringBuilder()
                 try {
-                    llama.generateResponse(text, persona).collect { token ->
+                    llama.generateResponse(text, persona, GenerationConfig(contextTokens = contextTokens)).collect { token ->
                         speechChannel.send(token)
                         response.append(token)
                         mutableState.value = mutableState.value.copy(response = response.toString())
