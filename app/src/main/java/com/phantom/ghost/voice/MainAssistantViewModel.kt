@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phantom.ghost.ai.ChatMessage
 import com.phantom.ghost.ai.LlamaEngine
+import com.phantom.ghost.ai.GenerationConfig
 import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.audio.AudioRecorder
 import com.phantom.ghost.audio.PiperEngine
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,7 +39,9 @@ data class VoiceUiState(
     val activeWhisperModel: String = "Not loaded",
     val thoughtEvents: List<String> = emptyList(),
     val ttsProvenance: String = "LJSpeech voice not loaded",
-    val snackbarMessage: String? = null
+    val snackbarMessage: String? = null,
+    val audioLevel: Float = 0f,
+    val voiceGenerating: Boolean = false
 )
 
 class MainAssistantViewModel(
@@ -51,6 +55,9 @@ class MainAssistantViewModel(
 ) : ViewModel() {
     private val vad = VoiceActivityDetector()
     private val finishing = AtomicBoolean(false)
+    @Volatile private var contextTokens: Int = 1024
+    private var captureJob: Job? = null
+    private var processingJob: Job? = null
     private var persona = PersonaMode.STANDARD
     private val mutableState = MutableStateFlow(VoiceUiState())
     val state: StateFlow<VoiceUiState> = mutableState.asStateFlow()
@@ -61,6 +68,21 @@ class MainAssistantViewModel(
                 addThoughtEvent("${event.type} · ${event.facts.joinToString(" | ")}")
             }
         }
+        // Throttle UI state updates while keeping raw microphone capture independent.
+        viewModelScope.launch {
+            var lastUiUpdateNanos = 0L
+            recorder.rmsAmplitude.collect { level ->
+                val now = System.nanoTime()
+                if (now - lastUiUpdateNanos >= 50_000_000L || level == 0f) {
+                    mutableState.value = mutableState.value.copy(audioLevel = level.coerceIn(0f, 1f))
+                    lastUiUpdateNanos = now
+                }
+            }
+        }
+    }
+
+    fun setContextTokens(value: Int) {
+        contextTokens = value.coerceIn(512, 2048)
     }
 
     fun pinMessage(message: ChatMessage) {
@@ -100,9 +122,9 @@ class MainAssistantViewModel(
         finishing.set(false)
         mutableState.value = mutableState.value.copy(
             preparing = true, transcript = "", response = "", error = null,
-            listening = false, transcribing = false, thoughtEvents = emptyList()
+            listening = false, transcribing = false, voiceGenerating = false, thoughtEvents = emptyList()
         )
-        viewModelScope.launch {
+        captureJob = viewModelScope.launch {
             try {
                 val version = models.ensureModelLoaded(whisper)
                 mutableState.value = mutableState.value.copy(activeWhisperModel = version)
@@ -116,6 +138,9 @@ class MainAssistantViewModel(
                     }
                 }
                 mutableState.value = mutableState.value.copy(preparing = false, listening = true)
+            } catch (cancelled: CancellationException) {
+                recorder.cancel()
+                throw cancelled
             } catch (error: Throwable) {
                 recorder.cancel()
                 mutableState.value = mutableState.value.copy(
@@ -130,14 +155,14 @@ class MainAssistantViewModel(
 
     private fun finishSpeech() {
         if (!finishing.compareAndSet(false, true)) return
-        viewModelScope.launch {
-            val pcm = recorder.stopAndSnapshot()
-            mutableState.value = mutableState.value.copy(listening = false, transcribing = true)
+        processingJob = viewModelScope.launch {
             try {
+                val pcm = recorder.stopAndSnapshot()
+                mutableState.value = mutableState.value.copy(listening = false, transcribing = true)
                 check(pcm.isNotEmpty()) { "No audio was captured." }
                 val text = withContext(Dispatchers.IO) { whisper.transcribeSamples(pcm) }.trim()
                 check(text.isNotBlank()) { "No speech was recognized. Try again closer to the microphone." }
-                mutableState.value = mutableState.value.copy(transcribing = false, transcript = text)
+                mutableState.value = mutableState.value.copy(transcribing = false, transcript = text, voiceGenerating = true)
                 val speechChannel = Channel<String>(capacity = 64)
                 val speechFlow = speechChannel.receiveAsFlow()
                 val speechJob = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -156,19 +181,24 @@ class MainAssistantViewModel(
                 }
                 val response = StringBuilder()
                 try {
-                    llama.generateResponse(text, persona).collect { token ->
+                    llama.generateResponse(text, persona, GenerationConfig(contextTokens = contextTokens)).collect { token ->
                         speechChannel.send(token)
                         response.append(token)
                         mutableState.value = mutableState.value.copy(response = response.toString())
                     }
-                } finally { speechChannel.close() }
+                } finally {
+                    speechChannel.close()
+                }
                 speechJob.join()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Throwable) {
                 mutableState.value = mutableState.value.copy(
-                    listening = false, transcribing = false,
+                    listening = false, transcribing = false, voiceGenerating = false,
                     error = error.message ?: "Voice processing failed."
                 )
             } finally {
+                mutableState.value = mutableState.value.copy(voiceGenerating = false)
                 finishing.set(false)
                 vad.reset()
             }
@@ -177,19 +207,53 @@ class MainAssistantViewModel(
 
     private fun finishSilence() {
         if (!finishing.compareAndSet(false, true)) return
-        viewModelScope.launch {
-            recorder.stopAndSnapshot()
-            mutableState.value = mutableState.value.copy(
-                preparing = false, listening = false,
-                error = "No speech detected after 5 seconds. Tap the microphone to try again."
-            )
-            finishing.set(false)
-            vad.reset()
+        processingJob = viewModelScope.launch {
+            try {
+                recorder.stopAndSnapshot()
+                mutableState.value = mutableState.value.copy(
+                    preparing = false, listening = false, voiceGenerating = false,
+                    error = "No speech detected after 5 seconds. Tap the microphone to try again."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                mutableState.value = mutableState.value.copy(
+                    preparing = false, listening = false,
+                    error = error.message ?: "Could not stop microphone capture."
+                )
+            } finally {
+                finishing.set(false)
+                vad.reset()
+            }
         }
     }
 
-    override fun onCleared() {
+    /** Cancels capture/transcription/response when the user leaves the assistant interface. */
+    fun cancelVoiceInteraction() {
+        val wasActive = mutableState.value.preparing || mutableState.value.listening ||
+            mutableState.value.transcribing || mutableState.value.voiceGenerating
+        captureJob?.cancel()
+        processingJob?.cancel()
+        captureJob = null
+        processingJob = null
         recorder.cancel()
+        finishing.set(false)
+        vad.reset()
+        mutableState.value = mutableState.value.copy(
+            preparing = false,
+            listening = false,
+            transcribing = false,
+            voiceGenerating = false,
+            transcript = "",
+            response = "",
+            error = if (wasActive) "Voice interaction cancelled." else null,
+            audioLevel = 0f,
+            thoughtEvents = emptyList()
+        )
+    }
+
+    override fun onCleared() {
+        cancelVoiceInteraction()
         piper.close()
         super.onCleared()
     }

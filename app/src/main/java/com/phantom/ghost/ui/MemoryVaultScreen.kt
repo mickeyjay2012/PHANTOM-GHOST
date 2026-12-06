@@ -28,13 +28,17 @@ fun MemoryVaultScreen(
     val scope = rememberCoroutineScope()
     var memories by remember { mutableStateOf<List<MemoryChunk>>(emptyList()) }
     var confirmClear by remember { mutableStateOf(false) }
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var autoLearn by remember { mutableStateOf(profileManager.autoLearnEnabled) }
     val snackbar = remember { SnackbarHostState() }
 
     suspend fun refresh() {
         loading = true
-        memories = runCatching { memoryManager.vaultTopTen() }.getOrDefault(emptyList())
+        runCatching { memoryManager.vaultTopTen() }
+            .onSuccess { result -> memories = result; loadError = null }
+            .onFailure { failure -> loadError = failure.message ?: "Memory Vault could not be loaded." }
         loading = false
     }
     LaunchedEffect(memoryManager) { refresh() }
@@ -75,6 +79,15 @@ fun MemoryVaultScreen(
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = PhantomColors.GhostCyan)
                 }
+            } else if (loadError != null) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(loadError.orEmpty(), color = PhantomColors.AlertRed)
+                        TextButton(onClick = { scope.launch { refresh() } }) {
+                            Text("RETRY", color = PhantomColors.GhostCyan)
+                        }
+                    }
+                }
             } else if (memories.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text("No permanent memories yet. Pin a message or enable Auto-Learn.", color = PhantomColors.Muted)
@@ -90,16 +103,11 @@ fun MemoryVaultScreen(
                         GlassCard(
                             Modifier.fillMaxWidth()
                                 .pointerInput(memory.id) {
+                                    val deleteThreshold = 72.dp.toPx()
                                     detectHorizontalDragGestures(
                                         onHorizontalDrag = { _, amount -> drag += amount },
                                         onDragEnd = {
-                                            if (drag < -72f) {
-                                                scope.launch {
-                                                    memoryManager.delete(memory.id)
-                                                    refresh()
-                                                    snackbar.showSnackbar("Memory deleted")
-                                                }
-                                            }
+                                            if (drag < -deleteThreshold) pendingDeleteId = memory.id
                                             drag = 0f
                                         },
                                         onDragCancel = { drag = 0f }
@@ -112,13 +120,26 @@ fun MemoryVaultScreen(
                                 Text("RETRIEVED ${memory.retrievalCount}×", style = PhantomType.label, color = PhantomColors.Muted)
                                 StatusBadge("COSINE ${memory.similarity.coerceIn(0f, 1f).let { (it * 100).toInt() }}%", PhantomColors.GhostCyan)
                             }
-                            Text("Swipe left to delete", color = PhantomColors.Muted, fontSize = 10.sp)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Swipe left to delete", color = PhantomColors.Muted, fontSize = 10.sp)
+                                TextButton(onClick = { pendingDeleteId = memory.id }) {
+                                    Text("DELETE", color = PhantomColors.AlertRed, fontSize = 10.sp)
+                                }
+                            }
                         }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRunNow, enabled = autoLearn, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        onRunNow()
+                        scope.launch { snackbar.showSnackbar("Memory learning queued. Android may defer background work.") }
+                    },
+                    enabled = autoLearn,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
                     Text("RUN LEARN NOW", color = PhantomColors.GhostCyan, fontSize = 10.sp)
                 }
                 OutlinedButton(onClick = { confirmClear = true }, enabled = memories.isNotEmpty(), modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
@@ -126,6 +147,26 @@ fun MemoryVaultScreen(
                 }
             }
         }
+    }
+
+    if (pendingDeleteId != null) {
+        AlertDialog(
+            onDismissRequest = { pendingDeleteId = null },
+            title = { Text("Delete this memory?") },
+            text = { Text("This permanently deletes the selected saved memory from this local profile.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val memoryId = pendingDeleteId
+                    pendingDeleteId = null
+                    if (memoryId != null) scope.launch {
+                        runCatching { memoryManager.delete(memoryId) }
+                            .onSuccess { refresh(); snackbar.showSnackbar("Memory deleted") }
+                            .onFailure { snackbar.showSnackbar(it.message ?: "Memory could not be deleted.") }
+                    }
+                }) { Text("DELETE", color = PhantomColors.AlertRed) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDeleteId = null }) { Text("CANCEL") } }
+        )
     }
 
     if (confirmClear) {
@@ -137,9 +178,9 @@ fun MemoryVaultScreen(
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        memoryManager.clearVault()
-                        refresh()
-                        snackbar.showSnackbar("Memory Vault cleared")
+                        runCatching { memoryManager.clearVault() }
+                            .onSuccess { refresh(); snackbar.showSnackbar("Memory Vault cleared") }
+                            .onFailure { snackbar.showSnackbar(it.message ?: "Memory Vault could not be cleared.") }
                     }
                 }) { Text("CLEAR") }
             },

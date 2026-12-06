@@ -3,7 +3,9 @@ package com.phantom.ghost.ui
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -17,6 +19,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import android.app.ActivityManager
 import android.content.Context
@@ -30,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +55,7 @@ import androidx.compose.ui.window.Dialog
 import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.ai.ChatMessage
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
@@ -187,12 +193,19 @@ fun PhantomOrb(
             modifier = Modifier.fillMaxSize(.88f),
             contentScale = ContentScale.Fit
         )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.fillMaxSize(.96f),
+                color = PhantomColors.GhostCyan.copy(alpha = .82f),
+                strokeWidth = 2.dp
+            )
+        }
     }
 }
 
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.glassCard().padding(16.dp), content = content)
+    Column(modifier.animateContentSize(animationSpec = tween(240)).glassCard().padding(16.dp), content = content)
 }
 
 @Composable
@@ -205,16 +218,16 @@ private fun ScreenTitle(kicker: String, title: String, subtitle: String? = null)
 }
 
 @Composable
-fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
-    var name by remember { mutableStateOf("") }
-    BoxWithConstraints(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack), contentAlignment = Alignment.Center) {
+fun OnboardingScreen(onContinue: (String) -> Unit, orbModifier: Modifier = Modifier) {
+    var name by rememberSaveable { mutableStateOf("") }
+    BoxWithConstraints(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val gap = 28.dp.toPx()
             for (x in 0..(size.width/gap).toInt()) for (y in 0..(size.height/gap).toInt())
                 drawCircle(PhantomColors.GhostCyan.copy(alpha=.10f), 1.1.dp.toPx(), Offset(x*gap,y*gap))
         }
         val availableWidth = maxWidth
-        Column(Modifier.fillMaxWidth(.88f).widthIn(max=460.dp).padding(18.dp),
+        Column(Modifier.fillMaxWidth(.88f).widthIn(max=460.dp).verticalScroll(rememberScrollState()).padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
             PhantomOrb(size = if (availableWidth < 380.dp) 112.dp else 148.dp, state = AgentState.IDLE, modifier = orbModifier)
             PhantomBrandHeader()
@@ -227,7 +240,7 @@ fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
                     shape=PhantomShapes.Input, colors=OutlinedTextFieldDefaults.colors(
                         focusedBorderColor=PhantomColors.GhostCyan, unfocusedBorderColor=PhantomColors.GhostCyan.copy(alpha=.35f)))
             }
-            PhantomButton("CONTINUE", Modifier.fillMaxWidth(), enabled=name.isNotBlank(), onClick=onContinue)
+            PhantomButton("CONTINUE", Modifier.fillMaxWidth(), enabled=name.isNotBlank(), onClick={ onContinue(name.trim()) })
         }
     }
 }
@@ -236,7 +249,7 @@ fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
 fun VoiceprintEnrollmentScreen(onStart: () -> Unit, orbModifier: Modifier = Modifier) {
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
-            .verticalScroll(rememberScrollState()).padding(22.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
@@ -261,6 +274,33 @@ fun VoiceprintEnrollmentScreen(onStart: () -> Unit, orbModifier: Modifier = Modi
     }
 }
 
+@Composable
+fun LiveAudioWaveform(level: Float, modifier: Modifier = Modifier) {
+    val animatedLevel by animateFloatAsState(
+        targetValue = level.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 90),
+        label = "live-microphone-level"
+    )
+    Canvas(modifier) {
+        val bars = 15
+        val centerY = size.height / 2f
+        val step = size.width / bars
+        val stroke = (step * 0.42f).coerceAtLeast(1.dp.toPx())
+        for (index in 0 until bars) {
+            val shape = 0.18f + 0.82f * kotlin.math.abs(kotlin.math.sin(index * 0.68f))
+            val amplitude = (0.08f + animatedLevel * shape).coerceIn(0.08f, 1f)
+            val halfHeight = size.height * 0.46f * amplitude
+            val x = step * (index + 0.5f)
+            drawLine(
+                color = PhantomColors.GhostCyan.copy(alpha = 0.55f + 0.4f * amplitude),
+                start = Offset(x, centerY - halfHeight),
+                end = Offset(x, centerY + halfHeight),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
 @Composable
 fun WaveformIcon(modifier: Modifier = Modifier) {
     val transition= rememberInfiniteTransition(label="wave")
@@ -294,16 +334,26 @@ fun MainAssistantScreen(
     onSnackbarConsumed: () -> Unit = {},
     orbModifier: Modifier = Modifier
 ) {
-    var message by remember { mutableStateOf("") }
-    var activePersonaMode by remember { mutableStateOf(PersonaMode.STANDARD) }
-    val entries = remember { mutableStateListOf(
-        "Neural interface initialized. Load a verified local GGUF model to begin inference.",
-        "Persona changes response style; they do not disable safety or permission checks."
-    ) }
+    var message by rememberSaveable { mutableStateOf("") }
+    var activePersonaMode by rememberSaveable { mutableStateOf(PersonaMode.STANDARD) }
+    var entries by rememberSaveable {
+        mutableStateOf(arrayListOf(
+            "Neural interface initialized. Load a verified local GGUF model to begin inference.",
+            "Persona changes response style; they do not disable safety or permission checks."
+        ))
+    }
+    var appendVersion by rememberSaveable { mutableIntStateOf(0) }
+    fun appendEntry(value: String) {
+        entries = ArrayList((entries + value).takeLast(100))
+        appendVersion++
+    }
+    fun replaceLastEntry(value: String) {
+        if (entries.isNotEmpty()) entries = ArrayList(entries.dropLast(1) + value)
+    }
     var state by remember { mutableStateOf(AgentState.IDLE) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var lastUserMessage by remember { mutableStateOf("") }
+    var lastUserMessage by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(snackbarMessage) {
         if (!snackbarMessage.isNullOrBlank()) {
             snackbarHostState.showSnackbar(snackbarMessage)
@@ -311,18 +361,41 @@ fun MainAssistantScreen(
         }
     }
     var generating by remember { mutableStateOf(false) }
+    LaunchedEffect(generating) {
+        if (generating) {
+            kotlinx.coroutines.delay(280L)
+            if (generating) state = AgentState.THINKING
+        }
+    }
+    var lastVoiceTranscript by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(voiceState.transcript) {
+        val transcript = voiceState.transcript.trim()
+        if (transcript.isBlank()) {
+            lastVoiceTranscript = null
+        } else if (transcript != lastVoiceTranscript) {
+            lastVoiceTranscript = transcript
+            appendEntry("YOU (VOICE): $transcript")
+            appendEntry("PHANTOM (VOICE): …")
+        }
+    }
     LaunchedEffect(voiceState.response) {
         if (voiceState.response.isNotBlank()) {
             val line = "PHANTOM (VOICE): " + voiceState.response
-            if (entries.lastOrNull()?.startsWith("PHANTOM (VOICE): ") == true) entries[entries.lastIndex] = line else entries.add(line)
+            if (entries.lastOrNull()?.startsWith("PHANTOM (VOICE): ") == true) replaceLastEntry(line) else appendEntry(line)
         }
     }
-    var lastThoughtEvent by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(voiceState.error) {
+        val error = voiceState.error
+        if (!error.isNullOrBlank() && entries.lastOrNull() == "PHANTOM (VOICE): …") {
+            replaceLastEntry("CORE STATUS: $error")
+        }
+    }
+    var lastThoughtEvent by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(voiceState.thoughtEvents) {
         voiceState.thoughtEvents.lastOrNull()?.let { event ->
             if (event != lastThoughtEvent) {
                 val category = if (event.startsWith("MEMORY_RETRIEVED")) "MEMORY / RECALL" else "VOICE / TTS"
-                entries.add("$category · $event")
+                appendEntry("$category · $event")
                 lastThoughtEvent = event
             }
         }
@@ -338,7 +411,8 @@ fun MainAssistantScreen(
                 }
                 val orbState = when {
                     voiceState.listening -> AgentState.LISTENING
-                    generating || voiceState.transcribing || voiceState.preparing -> AgentState.THINKING
+                    state == AgentState.ACTING -> AgentState.ACTING
+                    generating || voiceState.voiceGenerating || voiceState.transcribing || voiceState.preparing -> AgentState.THINKING
                     else -> state
                 }
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
@@ -348,6 +422,7 @@ fun MainAssistantScreen(
                             voiceState.preparing -> "Preparing Whisper model…"
                             voiceState.listening -> "LISTENING · Speak now"
                             voiceState.transcribing -> "Transcribing audio…"
+                            voiceState.voiceGenerating -> "Generating voice response…"
                             generating -> "Generating response…"
                             canSend -> "Ready when you are."
                             else -> modelStatusLabel
@@ -355,39 +430,53 @@ fun MainAssistantScreen(
                     }
                     PhantomOrb(48.dp,state=orbState,loading=generating || voiceState.transcribing || voiceState.preparing,modifier=orbModifier)
                 }
-                PersonaToggle(activePersonaMode, enabled = !generating && !voiceState.listening && !voiceState.preparing) { activePersonaMode = it }
-                if (voiceState.transcript.isNotBlank()) LiveTranscriptText(voiceState.transcript)
-                if (voiceState.error != null) Text(voiceState.error,Modifier.fillMaxWidth().padding(top=6.dp),color=Color(0xFFFF8585),fontSize=12.sp)
+                val actionControlsEnabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing
+                PersonaToggle(activePersonaMode, enabled = actionControlsEnabled) { activePersonaMode = it }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = voiceState.error != null,
+                    enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.expandVertically(animationSpec = tween(180)),
+                    exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(140))
+                ) { voiceState.error?.let { error -> Text(error,Modifier.fillMaxWidth().padding(top=6.dp),color=Color(0xFFFF8585),fontSize=12.sp) } }
                 val lazyListState = rememberLazyListState()
-                val newestIndex = (entries.size - 1).coerceAtLeast(0)
-                val newestMessageId = entries.lastOrNull()
-                LaunchedEffect(newestMessageId, newestIndex) {
-                    if (entries.isNotEmpty()) lazyListState.animateScrollToItem(newestIndex)
+                // Animate once when a new row is appended. Do not restart the scroll animation
+                // for every streamed token update to the same response row.
+                LaunchedEffect(appendVersion) {
+                    if (entries.isNotEmpty()) lazyListState.animateScrollToItem(entries.lastIndex)
                 }
                 LazyColumn(
                     state = lazyListState,
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(top=10.dp,bottom=8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    itemsIndexed(entries, key = { index, _ -> index }) { _, item ->
-                        ThoughtStreamItem(ThoughtKind.OBSERVATION, item)
+                    itemsIndexed(entries, key = { index, item -> if (index == entries.lastIndex) "latest:$appendVersion" else "$index:$item" }) { _, item ->
+                        val kind = when {
+                            item.startsWith("YOU", ignoreCase = true) -> ThoughtKind.THOUGHT
+                            item.startsWith("ACTION", ignoreCase = true) ||
+                                item.startsWith("CORE STATUS:", ignoreCase = true) -> ThoughtKind.ACTION
+                            else -> ThoughtKind.OBSERVATION
+                        }
+                        ThoughtStreamItem(kind, item)
                     }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp), modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
-                    OutlinedButton(onClick=onOpenMemory,modifier=Modifier.weight(1f)) { Text("MEMORY",fontSize=9.sp) }
-                    OutlinedButton(onClick=onOpenModels,modifier=Modifier.weight(1f)) { Text("SYSTEM",fontSize=9.sp) }
-                    OutlinedButton(onClick=onOpenSettings,modifier=Modifier.weight(1f)) { Text("SETTINGS",fontSize=9.sp) }
-                    OutlinedButton(onClick=onConfirmAction,modifier=Modifier.weight(1f)) { Text("ACTIONS",fontSize=9.sp) }
-                    OutlinedButton(onClick={ if (lastUserMessage.isNotBlank()) onPinMessage(ChatMessage("user", lastUserMessage)) }, enabled=lastUserMessage.isNotBlank(), modifier=Modifier.weight(1f)) { Text("PIN",fontSize=9.sp) }
+                    OutlinedButton(onClick=onOpenMemory,enabled = actionControlsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("MEMORY",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onOpenModels,enabled = actionControlsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SYSTEM",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onOpenSettings,enabled = actionControlsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SETTINGS",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onConfirmAction,enabled = actionControlsEnabled,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("ACTIONS",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick={ if (lastUserMessage.isNotBlank()) onPinMessage(ChatMessage("user", lastUserMessage)) }, enabled=lastUserMessage.isNotBlank(), modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("PIN",fontSize=8.sp,maxLines=1) }
                 }
                 Surface(Modifier.fillMaxWidth().padding(bottom=12.dp),shape=RoundedCornerShape(28.dp),
                     color=PhantomColors.PhantomCharcoal,border=androidx.compose.foundation.BorderStroke(1.dp,PhantomColors.GhostCyan.copy(alpha=.3f))) {
                     Row(Modifier.padding(horizontal=12.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
                         if (voiceState.listening) {
                             TextButton(onClick=onStopListening) { Text("STOP",color=Color(0xFFFF8585)) }
+                            LiveAudioWaveform(
+                                level = voiceState.audioLevel,
+                                modifier = Modifier.width(62.dp).height(26.dp)
+                            )
                         } else {
                             TextButton(
-                                enabled=canSend && !generating && !voiceState.preparing && !voiceState.transcribing,
+                                enabled=canSend && !generating && !voiceState.voiceGenerating && !voiceState.preparing && !voiceState.transcribing,
                                 onClick={onStartListening(activePersonaMode)}
                             ) { Text("🎙",fontSize=18.sp,color=PhantomColors.GhostCyan) }
                         }
@@ -395,26 +484,29 @@ fun MainAssistantScreen(
                             placeholder={Text("Type a message…",fontSize=13.sp)},singleLine=true,
                             colors=OutlinedTextFieldDefaults.colors(unfocusedBorderColor=Color.Transparent,focusedBorderColor=Color.Transparent))
                         TextButton(
-                            enabled = message.isNotBlank() && !generating && canSend && !voiceState.listening && !voiceState.transcribing,
+                            enabled = message.isNotBlank() && !generating && !voiceState.voiceGenerating && !voiceState.preparing && canSend && !voiceState.listening && !voiceState.transcribing,
                             onClick = {
                                 val input = message.trim()
                                 lastUserMessage = input
                                 message = ""
                                 generating = true
                                 state = AgentState.ACTING
-                                entries.add("YOU: " + input)
-                                entries.add("")
+                                appendEntry("YOU: " + input)
+                                appendEntry("PHANTOM: …")
                                 scope.launch {
                                     val response = StringBuilder()
                                     try {
                                         onSend(input, activePersonaMode).collect { fragment ->
                                             response.append(fragment)
-                                            entries[entries.lastIndex] = "PHANTOM: " + response.toString()
+                                            replaceLastEntry("PHANTOM: " + response.toString())
                                         }
-                                        if (response.isEmpty()) entries[entries.lastIndex] = "No response was returned."
+                                        if (response.isEmpty()) replaceLastEntry("No response was returned.")
                                         else onPlanCandidate(response.toString())
+                                    } catch (cancelled: CancellationException) {
+                                        replaceLastEntry("CORE STATUS: Response interrupted before completion.")
+                                        throw cancelled
                                     } catch (error: Throwable) {
-                                        entries[entries.lastIndex] = "CORE STATUS: " + (error.message ?: error.javaClass.simpleName)
+                                        replaceLastEntry("CORE STATUS: " + (error.message ?: error.javaClass.simpleName))
                                     } finally {
                                         generating = false
                                         state = AgentState.IDLE
@@ -445,16 +537,36 @@ fun PersonaToggle(mode: PersonaMode, enabled: Boolean = true, onModeChange: (Per
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         val standardSelected = mode == PersonaMode.STANDARD
+        val standardBorder by animateColorAsState(
+            targetValue = if (standardSelected) PhantomColors.GhostWhite else PhantomColors.Muted.copy(alpha = .35f),
+            animationSpec = tween(220),
+            label = "persona-standard-border"
+        )
+        val alternateBorder by animateColorAsState(
+            targetValue = if (!standardSelected) PhantomColors.GhostCyan else PhantomColors.PhantomPurple.copy(alpha = .45f),
+            animationSpec = tween(220),
+            label = "persona-alternate-border"
+        )
+        val standardFill by animateColorAsState(
+            targetValue = if (standardSelected) PhantomColors.GhostWhite.copy(alpha = .10f) else Color.Transparent,
+            animationSpec = tween(220),
+            label = "persona-standard-fill"
+        )
+        val alternateFill by animateColorAsState(
+            targetValue = if (!standardSelected) PhantomColors.PhantomPurple.copy(alpha = .18f) else Color.Transparent,
+            animationSpec = tween(220),
+            label = "persona-alternate-fill"
+        )
         OutlinedButton(
             onClick = { onModeChange(PersonaMode.STANDARD) },
             enabled = enabled,
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(
-                1.dp, if (standardSelected) PhantomColors.GhostWhite else PhantomColors.Muted.copy(alpha = .35f)
+                1.dp, standardBorder
             ),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = if (standardSelected) PhantomColors.GhostWhite.copy(alpha = .10f) else Color.Transparent
+                containerColor = standardFill
             )
         ) { Text("STANDARD", style = PhantomType.label, color = PhantomColors.GhostWhite) }
         OutlinedButton(
@@ -463,10 +575,10 @@ fun PersonaToggle(mode: PersonaMode, enabled: Boolean = true, onModeChange: (Per
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(20.dp),
             border = androidx.compose.foundation.BorderStroke(
-                1.dp, if (!standardSelected) PhantomColors.GhostCyan else PhantomColors.PhantomPurple.copy(alpha = .45f)
+                1.dp, alternateBorder
             ),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = if (!standardSelected) PhantomColors.PhantomPurple.copy(alpha = .18f) else Color.Transparent
+                containerColor = alternateFill
             )
         ) { Text("UNRESTRICTED", style = PhantomType.label, color = PhantomColors.GhostCyan) }
     }
@@ -553,7 +665,7 @@ fun SmartNotificationBanner(text: String, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) {
             Text("GHOST NOTICE",style=PhantomType.label,color=PhantomColors.GhostCyan)
             Text(text,color=PhantomColors.GhostWhite,fontSize=12.sp)
-            Text("TAP TO VIEW",style=PhantomType.label,color=PhantomColors.Muted)
+            Text("TAP TO DISMISS",style=PhantomType.label,color=PhantomColors.Muted)
         }
     }
 }
@@ -566,15 +678,24 @@ fun ModelManagerScreen(
     voiceProvenance: String = "LJSpeech voice not loaded",
     error: String?,
     onDownloadOrLoad: () -> Unit,
-    onForceRedownload: () -> Unit
+    onForceRedownload: () -> Unit,
+    contextTokens: Int = 1024,
+    onContextTokensChange: (Int) -> Unit = {}
 ) {
-    var context by remember { mutableFloatStateOf(1024f) }
+    var confirmRedownload by remember { mutableStateOf(false) }
     val androidContext = LocalContext.current
-    val memoryInfo = remember { ActivityManager.MemoryInfo() }
+    var memoryInfo by remember { mutableStateOf(ActivityManager.MemoryInfo()) }
     val activityManager = remember {
         androidContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     }
-    activityManager.getMemoryInfo(memoryInfo)
+    LaunchedEffect(activityManager) {
+        while (true) {
+            val sample = ActivityManager.MemoryInfo()
+            activityManager.getMemoryInfo(sample)
+            memoryInfo = sample
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
     val totalRamGb = memoryInfo.totalMem / (1024f * 1024f * 1024f)
     val usedRamGb = (memoryInfo.totalMem - memoryInfo.availMem) / (1024f * 1024f * 1024f)
     val ramFraction = if (memoryInfo.totalMem > 0L) {
@@ -589,7 +710,7 @@ fun ModelManagerScreen(
         com.phantom.ghost.model.ModelStatus.ACTIVE -> "ACTIVE"
         com.phantom.ghost.model.ModelStatus.ERROR -> "ERROR"
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         ScreenTitle("DEVICE / PERFORMANCE","System health","Model files are stored in this app's private storage.")
         GlassCard(Modifier.fillMaxWidth()) {
@@ -632,7 +753,7 @@ fun ModelManagerScreen(
                     status == com.phantom.ghost.model.ModelStatus.READY,
                 onClick = onDownloadOrLoad
             )
-            OutlinedButton(onClick=onForceRedownload, modifier=Modifier.fillMaxWidth(),
+            OutlinedButton(onClick={ confirmRedownload = true }, modifier=Modifier.fillMaxWidth(),
                 enabled=status != com.phantom.ghost.model.ModelStatus.DOWNLOADING &&
                     status != com.phantom.ghost.model.ModelStatus.VERIFYING) {
                 Text("FORCE RE-DOWNLOAD",color=PhantomColors.Muted)
@@ -649,11 +770,24 @@ fun ModelManagerScreen(
             Text("LJSpeech medium is primary; high is the fallback. The model revision and dataset provenance are recorded when a voice loads.",fontSize=11.sp,color=PhantomColors.Muted)
         }
         GlassCard(Modifier.fillMaxWidth()) {
-            Text("CONTEXT WINDOW  ${context.toInt()} TOKENS",style=PhantomType.label,color=PhantomColors.GhostCyan)
-            Slider(value=context,onValueChange={context=it},valueRange=512f..2048f,steps=2)
-            Text("A 3B Q4 model can exceed available memory on some 4 GB devices. Loading is explicit; use a smaller model if Android reports memory pressure.",
+            Text("HISTORY BUDGET  $contextTokens TOKENS",style=PhantomType.label,color=PhantomColors.GhostCyan)
+            Slider(value=contextTokens.toFloat(),onValueChange={onContextTokensChange(it.toInt())},valueRange=512f..2048f,steps=2)
+            Text("Controls how much recent conversation is retained before summarization. The model's native context allocation remains fixed. A 3B Q4 model can exceed available memory on some 4 GB devices.",
                 fontSize=12.sp,color=PhantomColors.Muted)
         }
+    }
+    if (confirmRedownload) {
+        AlertDialog(
+            onDismissRequest = { confirmRedownload = false },
+            title = { Text("Re-download the local model?") },
+            text = { Text("The currently loaded model will be unloaded and its local file deleted. You will need to download and verify it again before using the assistant.") },
+            confirmButton = {
+                TextButton(onClick = { confirmRedownload = false; onForceRedownload() }) {
+                    Text("UNLOAD & DELETE", color = PhantomColors.AlertRed)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmRedownload = false }) { Text("CANCEL") } }
+        )
     }
 }
 
@@ -666,7 +800,15 @@ fun StatusBadge(text: String, color: androidx.compose.ui.graphics.Color) {
 
 @Composable
 fun PhantomButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedButton(onClick=onClick,modifier=modifier.heightIn(min=48.dp),
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "phantom-button-press"
+    )
+    OutlinedButton(onClick=onClick,modifier=modifier.heightIn(min=48.dp).scale(pressScale).animateContentSize(tween(180)),
+        interactionSource=interactionSource,
         enabled=enabled,shape=RoundedCornerShape(24.dp),
         border=androidx.compose.foundation.BorderStroke(1.dp,PhantomColors.PhantomPurple),
         colors=ButtonDefaults.outlinedButtonColors(contentColor=PhantomColors.GhostWhite,disabledContentColor=PhantomColors.Muted)) {

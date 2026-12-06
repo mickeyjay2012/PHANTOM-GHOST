@@ -10,6 +10,7 @@ import com.phantom.ghost.ai.LlamaEngine
 import com.phantom.ghost.ai.PersonaMode
 import com.phantom.ghost.ai.TokenCounter
 import com.phantom.ghost.model.ModelManager
+import com.phantom.ghost.auth.SessionManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
@@ -26,7 +27,10 @@ class MemoryNightlyWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val session = SessionManager(applicationContext).load()
+            ?: return@withContext Result.success()
         val profile = ProfileManager(applicationContext)
+        profile.activateAccount(session.userId)
         val database = PhantomMemoryDatabase.get(applicationContext)
         val dao = database.memoryDao()
         val profileId = profile.localProfileId

@@ -1,12 +1,23 @@
 package com.phantom.ghost.auth
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -30,18 +42,22 @@ import com.phantom.ghost.ui.PhantomColors
 import com.phantom.ghost.ui.PhantomOrb
 import com.phantom.ghost.ui.PhantomType
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 private enum class AuthStage { SIGN_IN, SIGN_UP, VERIFY }
 
 @Composable
 fun AuthFlowScreen(
     repository: AuthRepository,
+    showSignInInitially: Boolean = false,
     onAuthenticated: (AuthSession) -> Unit
 ) {
-    var stage by remember { mutableStateOf(AuthStage.SIGN_UP) }
-    var fullName by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
+    var stage by rememberSaveable {
+        mutableStateOf(if (showSignInInitially) AuthStage.SIGN_IN else AuthStage.SIGN_UP)
+    }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var username by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -49,8 +65,16 @@ fun AuthFlowScreen(
     var info by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
+    BackHandler(enabled = stage != AuthStage.SIGN_UP) {
+        stage = AuthStage.SIGN_UP
+        code = ""
+        error = null
+        info = null
+    }
+
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -75,7 +99,22 @@ fun AuthFlowScreen(
                 color = PhantomColors.PhantomPurple
             )
             Spacer(Modifier.height(12.dp))
-            when (stage) {
+            AnimatedContent(
+                targetState = stage,
+                transitionSpec = {
+                    val forward = targetState.ordinal > initialState.ordinal
+                    (slideInHorizontally(
+                        initialOffsetX = { width -> if (forward) width / 10 else -width / 10 },
+                        animationSpec = tween(260)
+                    ) + fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(
+                            targetOffsetX = { width -> if (forward) -width / 12 else width / 12 },
+                            animationSpec = tween(180)
+                        ) + fadeOut(tween(150)))
+                },
+                label = "auth-section-transition"
+            ) { activeStage ->
+            when (activeStage) {
                 AuthStage.SIGN_UP -> {
                     OutlinedTextField(fullName, { fullName = it; error = null }, Modifier.fillMaxWidth(),
                         label = { Text("Full name") }, singleLine = true)
@@ -92,16 +131,18 @@ fun AuthFlowScreen(
                 }
                 AuthStage.SIGN_IN -> Unit
             }
+            }
             if (stage != AuthStage.VERIFY) {
                 OutlinedTextField(email, { email = it.trim(); error = null }, Modifier.fillMaxWidth(),
                     label = { Text("Email address") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 OutlinedTextField(password, { password = it; error = null }, Modifier.fillMaxWidth(),
                     label = { Text("Password") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     visualTransformation = PasswordVisualTransformation())
             }
-            if (!error.isNullOrBlank()) Text(error!!, color = PhantomColors.AlertRed, fontSize = 12.sp)
-            if (!info.isNullOrBlank()) Text(info!!, color = PhantomColors.GhostCyan, fontSize = 12.sp)
+            error?.takeIf { it.isNotBlank() }?.let { Text(it, color = PhantomColors.AlertRed, fontSize = 12.sp) }
+            info?.takeIf { it.isNotBlank() }?.let { Text(it, color = PhantomColors.GhostCyan, fontSize = 12.sp) }
             Spacer(Modifier.height(8.dp))
             if (busy) {
                 CircularProgressIndicator(color = PhantomColors.GhostCyan)
@@ -128,13 +169,16 @@ fun AuthFlowScreen(
                                 AuthStage.VERIFY -> repository.verifyEmail(email, code, fullName.trim(), username.trim())
                             }
                             when (result) {
-                                is AuthResult.Authenticated -> onAuthenticated(result.session)
+                                is AuthResult.Authenticated -> { password = ""; code = ""; onAuthenticated(result.session) }
                                 AuthResult.VerificationRequired -> {
+                                    password = ""
                                     stage = AuthStage.VERIFY
                                     info = "Verification code requested. Check your inbox and spam folder."
                                 }
                                 is AuthResult.Failure -> error = result.message
                             }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
                         } catch (failure: Throwable) {
                             error = failure.message ?: "Authentication failed. Please try again."
                         } finally {
@@ -156,7 +200,9 @@ fun AuthFlowScreen(
                                     is AuthResult.Failure -> error = result.message
                                     is AuthResult.Authenticated -> onAuthenticated(result.session)
                                 }
-                            } catch (failure: Throwable) {
+                            } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (failure: Throwable) {
                                 error = failure.message ?: "Could not resend the code."
                             } finally {
                                 busy = false
