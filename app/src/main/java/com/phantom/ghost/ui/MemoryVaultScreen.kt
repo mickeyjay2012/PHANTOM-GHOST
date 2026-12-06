@@ -29,12 +29,15 @@ fun MemoryVaultScreen(
     var memories by remember { mutableStateOf<List<MemoryChunk>>(emptyList()) }
     var confirmClear by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     var autoLearn by remember { mutableStateOf(profileManager.autoLearnEnabled) }
     val snackbar = remember { SnackbarHostState() }
 
     suspend fun refresh() {
         loading = true
-        memories = runCatching { memoryManager.vaultTopTen() }.getOrDefault(emptyList())
+        runCatching { memoryManager.vaultTopTen() }
+            .onSuccess { result -> memories = result; loadError = null }
+            .onFailure { failure -> loadError = failure.message ?: "Memory Vault could not be loaded." }
         loading = false
     }
     LaunchedEffect(memoryManager) { refresh() }
@@ -75,6 +78,15 @@ fun MemoryVaultScreen(
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = PhantomColors.GhostCyan)
                 }
+            } else if (loadError != null) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(loadError.orEmpty(), color = PhantomColors.AlertRed)
+                        TextButton(onClick = { scope.launch { refresh() } }) {
+                            Text("RETRY", color = PhantomColors.GhostCyan)
+                        }
+                    }
+                }
             } else if (memories.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text("No permanent memories yet. Pin a message or enable Auto-Learn.", color = PhantomColors.Muted)
@@ -95,9 +107,9 @@ fun MemoryVaultScreen(
                                         onDragEnd = {
                                             if (drag < -72f) {
                                                 scope.launch {
-                                                    memoryManager.delete(memory.id)
-                                                    refresh()
-                                                    snackbar.showSnackbar("Memory deleted")
+                                                    runCatching { memoryManager.delete(memory.id) }
+                                                        .onSuccess { refresh(); snackbar.showSnackbar("Memory deleted") }
+                                                        .onFailure { snackbar.showSnackbar(it.message ?: "Memory could not be deleted.") }
                                                 }
                                             }
                                             drag = 0f
@@ -137,9 +149,9 @@ fun MemoryVaultScreen(
                 TextButton(onClick = {
                     confirmClear = false
                     scope.launch {
-                        memoryManager.clearVault()
-                        refresh()
-                        snackbar.showSnackbar("Memory Vault cleared")
+                        runCatching { memoryManager.clearVault() }
+                            .onSuccess { refresh(); snackbar.showSnackbar("Memory Vault cleared") }
+                            .onFailure { snackbar.showSnackbar(it.message ?: "Memory Vault could not be cleared.") }
                     }
                 }) { Text("CLEAR") }
             },
