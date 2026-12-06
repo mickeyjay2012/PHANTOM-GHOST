@@ -212,7 +212,7 @@ private fun ScreenTitle(kicker: String, title: String, subtitle: String? = null)
 
 @Composable
 fun OnboardingScreen(onContinue: (String) -> Unit, orbModifier: Modifier = Modifier) {
-    var name by remember { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
     BoxWithConstraints(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val gap = 28.dp.toPx()
@@ -220,7 +220,7 @@ fun OnboardingScreen(onContinue: (String) -> Unit, orbModifier: Modifier = Modif
                 drawCircle(PhantomColors.GhostCyan.copy(alpha=.10f), 1.1.dp.toPx(), Offset(x*gap,y*gap))
         }
         val availableWidth = maxWidth
-        Column(Modifier.fillMaxWidth(.88f).widthIn(max=460.dp).padding(18.dp),
+        Column(Modifier.fillMaxWidth(.88f).widthIn(max=460.dp).verticalScroll(rememberScrollState()).padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(22.dp)) {
             PhantomOrb(size = if (availableWidth < 380.dp) 112.dp else 148.dp, state = AgentState.IDLE, modifier = orbModifier)
             PhantomBrandHeader()
@@ -335,8 +335,10 @@ fun MainAssistantScreen(
             "Persona changes response style; they do not disable safety or permission checks."
         ))
     }
+    var appendVersion by rememberSaveable { mutableIntStateOf(0) }
     fun appendEntry(value: String) {
         entries = ArrayList((entries + value).takeLast(100))
+        appendVersion++
     }
     fun replaceLastEntry(value: String) {
         if (entries.isNotEmpty()) entries = ArrayList(entries.dropLast(1) + value)
@@ -410,7 +412,7 @@ fun MainAssistantScreen(
                 val lazyListState = rememberLazyListState()
                 // Animate once when a new row is appended. Do not restart the scroll animation
                 // for every streamed token update to the same response row.
-                LaunchedEffect(entries.size) {
+                LaunchedEffect(appendVersion) {
                     if (entries.isNotEmpty()) lazyListState.animateScrollToItem(entries.lastIndex)
                 }
                 LazyColumn(
