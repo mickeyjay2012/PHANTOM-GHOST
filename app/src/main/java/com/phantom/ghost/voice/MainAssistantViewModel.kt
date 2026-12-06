@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -37,7 +38,8 @@ data class VoiceUiState(
     val activeWhisperModel: String = "Not loaded",
     val thoughtEvents: List<String> = emptyList(),
     val ttsProvenance: String = "LJSpeech voice not loaded",
-    val snackbarMessage: String? = null
+    val snackbarMessage: String? = null,
+    val audioLevel: Float = 0f
 )
 
 class MainAssistantViewModel(
@@ -59,6 +61,12 @@ class MainAssistantViewModel(
         viewModelScope.launch {
             llama.memoryEvents.collect { event ->
                 addThoughtEvent("${event.type} · ${event.facts.joinToString(" | ")}")
+            }
+        }
+        // Throttle microphone levels to a UI-friendly cadence; raw capture stays in AudioRecorder.
+        viewModelScope.launch {
+            recorder.rmsAmplitude.sample(50).collect { level ->
+                mutableState.value = mutableState.value.copy(audioLevel = level.coerceIn(0f, 1f))
             }
         }
     }
