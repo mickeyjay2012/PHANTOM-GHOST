@@ -154,7 +154,6 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     val downloadProgress by modelManager.downloadProgress.collectAsState()
     val modelError by modelManager.lastError.collectAsState()
     val voiceState by voiceVm.state.collectAsState()
-    LaunchedEffect(contextTokens) { voiceVm.setContextTokens(contextTokens) }
     val scope = rememberCoroutineScope()
     fun syncProfile() {
         scope.launch {
@@ -221,6 +220,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     LaunchedEffect(modelManager) { modelManager.checkModelPresence() }
     var screen by rememberSaveable { mutableStateOf(PhantomScreen.ASSISTANT) }
     var contextTokens by rememberSaveable { mutableIntStateOf(1024) }
+    LaunchedEffect(contextTokens) { voiceVm.setContextTokens(contextTokens) }
 
     BackHandler(enabled = firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT) {
         voiceVm.cancelVoiceInteraction()
