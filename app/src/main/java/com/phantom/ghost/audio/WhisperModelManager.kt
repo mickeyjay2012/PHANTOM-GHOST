@@ -3,6 +3,7 @@ package com.phantom.ghost.audio
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -45,21 +46,23 @@ class WhisperModelManager(
         throw IllegalStateException("Preferred and fallback Whisper models are unavailable.", failure)
     }
 
-    private fun download(spec: WhisperModelSpec, target: File) {
+    private suspend fun download(spec: WhisperModelSpec, target: File) {
         val part = File(directory, spec.fileName + ".part")
         val request = Request.Builder().url(spec.url).header("User-Agent", "PHANTOM-GHOST-Android").build()
-        client.newCall(request).execute().use { response ->
-            check(response.isSuccessful) { "HTTP ${response.code} while downloading ${spec.id}." }
-            val body = checkNotNull(response.body) { "Empty response for ${spec.id}." }
-            body.byteStream().use { input ->
-                FileOutputStream(part).use { output ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        if (n > 0) output.write(buffer, 0, n)
+        runInterruptible(Dispatchers.IO) {
+            client.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "HTTP ${response.code} while downloading ${spec.id}." }
+                val body = checkNotNull(response.body) { "Empty response for ${spec.id}." }
+                body.byteStream().use { input ->
+                    FileOutputStream(part).use { output ->
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            if (n > 0) output.write(buffer, 0, n)
+                        }
+                        output.fd.sync()
                     }
-                    output.fd.sync()
                 }
             }
         }
