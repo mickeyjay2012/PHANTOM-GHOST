@@ -73,6 +73,12 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private var incomingVerificationUri by mutableStateOf<Uri?>(null)
+    private var activeVoiceViewModel: MainAssistantViewModel? = null
+
+    override fun onStop() {
+        activeVoiceViewModel?.cancelVoiceInteraction()
+        super.onStop()
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -92,7 +98,6 @@ class MainActivity : ComponentActivity() {
         val authRepository = SupabaseAuthRepository(sessionManager)
         val embeddingEngine = EmbeddingEngine(applicationContext)
         val memoryManager = LocalMemoryManager(applicationContext, embeddingEngine, profileManager)
-        if (profileManager.autoLearnEnabled) MemoryWorkerScheduler.schedule(applicationContext)
         val engine = LlamaEngine(
             tokenCounter = TokenCounter { text -> (text.length / 4).coerceAtLeast(1) },
             summarizer = ConversationSummarizer { turns ->
@@ -111,6 +116,7 @@ class MainActivity : ComponentActivity() {
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
                 MainAssistantViewModel(engine, WhisperEngine(), WhisperModelManager(applicationContext), AudioRecorder(), piper, voiceDirectory, memoryManager) as T
         })[MainAssistantViewModel::class.java]
+        activeVoiceViewModel = voiceVm
         setContent {
                 PhantomGhostApp(
                     engine, models, voiceVm, actionExecutor, proactiveMonitor, memoryManager,
