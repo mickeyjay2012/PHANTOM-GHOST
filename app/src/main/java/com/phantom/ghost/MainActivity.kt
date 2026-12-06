@@ -393,6 +393,8 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     MemoryWorkerScheduler.cancel(context)
                                     proactiveMonitor.cancel()
                                     authRepository.signOut()
+                                    screen = PhantomScreen.ASSISTANT
+                                    showAction = false
                                     firstRunStage = FirstRunStage.AUTH
                                     screen = PhantomScreen.ASSISTANT
                                 }
