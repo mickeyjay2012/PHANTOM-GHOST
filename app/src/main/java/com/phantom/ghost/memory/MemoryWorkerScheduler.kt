@@ -3,6 +3,7 @@ package com.phantom.ghost.memory
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -11,6 +12,7 @@ import java.util.concurrent.TimeUnit
 
 object MemoryWorkerScheduler {
     private const val UNIQUE_WORK = "phantom-memory-nightly"
+    private const val UNIQUE_MANUAL_WORK = "phantom-memory-manual"
 
     fun schedule(context: Context) {
         val constraints = Constraints.Builder()
@@ -31,7 +33,10 @@ object MemoryWorkerScheduler {
 
     /** Debug/manual trigger for QA; Android may still defer execution under system constraints. */
     fun runNow(context: Context) {
-        WorkManager.getInstance(context.applicationContext)
-            .enqueue(OneTimeWorkRequestBuilder<MemoryNightlyWorker>().build())
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            UNIQUE_MANUAL_WORK,
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<MemoryNightlyWorker>().build()
+        )
     }
 }
