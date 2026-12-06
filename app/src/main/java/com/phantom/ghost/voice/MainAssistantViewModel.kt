@@ -128,6 +128,9 @@ class MainAssistantViewModel(
                     }
                 }
                 mutableState.value = mutableState.value.copy(preparing = false, listening = true)
+            } catch (cancelled: CancellationException) {
+                recorder.cancel()
+                throw cancelled
             } catch (error: Throwable) {
                 recorder.cancel()
                 mutableState.value = mutableState.value.copy(
@@ -143,9 +146,9 @@ class MainAssistantViewModel(
     private fun finishSpeech() {
         if (!finishing.compareAndSet(false, true)) return
         viewModelScope.launch {
-            val pcm = recorder.stopAndSnapshot()
-            mutableState.value = mutableState.value.copy(listening = false, transcribing = true)
             try {
+                val pcm = recorder.stopAndSnapshot()
+                mutableState.value = mutableState.value.copy(listening = false, transcribing = true)
                 check(pcm.isNotEmpty()) { "No audio was captured." }
                 val text = withContext(Dispatchers.IO) { whisper.transcribeSamples(pcm) }.trim()
                 check(text.isNotBlank()) { "No speech was recognized. Try again closer to the microphone." }
@@ -173,8 +176,12 @@ class MainAssistantViewModel(
                         response.append(token)
                         mutableState.value = mutableState.value.copy(response = response.toString())
                     }
-                } finally { speechChannel.close() }
+                } finally {
+                    speechChannel.close()
+                }
                 speechJob.join()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Throwable) {
                 mutableState.value = mutableState.value.copy(
                     listening = false, transcribing = false,
@@ -190,13 +197,23 @@ class MainAssistantViewModel(
     private fun finishSilence() {
         if (!finishing.compareAndSet(false, true)) return
         viewModelScope.launch {
-            recorder.stopAndSnapshot()
-            mutableState.value = mutableState.value.copy(
-                preparing = false, listening = false,
-                error = "No speech detected after 5 seconds. Tap the microphone to try again."
-            )
-            finishing.set(false)
-            vad.reset()
+            try {
+                recorder.stopAndSnapshot()
+                mutableState.value = mutableState.value.copy(
+                    preparing = false, listening = false,
+                    error = "No speech detected after 5 seconds. Tap the microphone to try again."
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                mutableState.value = mutableState.value.copy(
+                    preparing = false, listening = false,
+                    error = error.message ?: "Could not stop microphone capture."
+                )
+            } finally {
+                finishing.set(false)
+                vad.reset()
+            }
         }
     }
 
