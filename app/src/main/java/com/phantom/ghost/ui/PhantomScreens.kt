@@ -193,6 +193,13 @@ fun PhantomOrb(
             modifier = Modifier.fillMaxSize(.88f),
             contentScale = ContentScale.Fit
         )
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.fillMaxSize(.96f),
+                color = PhantomColors.GhostCyan.copy(alpha = .82f),
+                strokeWidth = 2.dp
+            )
+        }
     }
 }
 
