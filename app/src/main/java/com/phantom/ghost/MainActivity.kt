@@ -178,6 +178,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     var pendingPersona by remember { mutableStateOf(PersonaMode.STANDARD) }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voiceVm.startListening(pendingPersona)
+        else Toast.makeText(context, "Microphone permission is required for voice input.", Toast.LENGTH_LONG).show()
     }
     var firstRunStage by rememberSaveable { mutableStateOf(FirstRunStage.CHECK_SESSION) }
     LaunchedEffect(authRepository, verificationUri) {
@@ -210,6 +211,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     }
     val setupMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         profileManager.voiceInputEnabled = granted
+        if (!granted) Toast.makeText(context, "Voice input can be enabled later in Android app permissions.", Toast.LENGTH_LONG).show()
         firstRunStage = FirstRunStage.ALWAYS_AVAILABLE
     }
     val proactivePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
