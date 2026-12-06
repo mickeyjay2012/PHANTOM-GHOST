@@ -74,31 +74,31 @@ class ProfileManager(context: Context) {
 
     var autoLearnEnabled: Boolean
         get() = preferences.getBoolean(KEY_AUTO_LEARN, false)
-        set(value) { check(preferences.edit().putBoolean(KEY_AUTO_LEARN, value).commit()) }
+        set(value) { preferences.edit().putBoolean(KEY_AUTO_LEARN, value).apply() }
 
     var ghostName: String
         get() = preferences.getString(KEY_GHOST_NAME, "Phantom") ?: "Phantom"
-        set(value) { check(preferences.edit().putString(KEY_GHOST_NAME, value.trim().take(32)).commit()) }
+        set(value) { preferences.edit().putString(KEY_GHOST_NAME, value.trim().take(32)).apply() }
 
     var preferredName: String
         get() = preferences.getString(KEY_PREFERRED_NAME, "") ?: ""
-        set(value) { check(preferences.edit().putString(KEY_PREFERRED_NAME, value.trim().take(40)).commit()) }
+        set(value) { preferences.edit().putString(KEY_PREFERRED_NAME, value.trim().take(40)).apply() }
 
     var selfReference: String
         get() = preferences.getString(KEY_SELF_REFERENCE, "") ?: ""
-        set(value) { check(preferences.edit().putString(KEY_SELF_REFERENCE, value.trim().take(40)).commit()) }
+        set(value) { preferences.edit().putString(KEY_SELF_REFERENCE, value.trim().take(40)).apply() }
 
     var handsFreeRequested: Boolean
         get() = preferences.getBoolean(KEY_HANDS_FREE_REQUESTED, false)
-        set(value) { check(preferences.edit().putBoolean(KEY_HANDS_FREE_REQUESTED, value).commit()) }
+        set(value) { preferences.edit().putBoolean(KEY_HANDS_FREE_REQUESTED, value).apply() }
 
     var voiceInputEnabled: Boolean
         get() = preferences.getBoolean(KEY_VOICE_INPUT_ENABLED, false)
-        set(value) { check(preferences.edit().putBoolean(KEY_VOICE_INPUT_ENABLED, value).commit()) }
+        set(value) { preferences.edit().putBoolean(KEY_VOICE_INPUT_ENABLED, value).apply() }
 
     var onboardingComplete: Boolean
         get() = preferences.getBoolean(KEY_ONBOARDING_COMPLETE, false)
-        set(value) { check(preferences.edit().putBoolean(KEY_ONBOARDING_COMPLETE, value).commit()) }
+        set(value) { preferences.edit().putBoolean(KEY_ONBOARDING_COMPLETE, value).apply() }
 
     companion object {
         private const val KEY_PROFILE = "local_profile_id"
