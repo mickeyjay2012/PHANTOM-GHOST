@@ -307,11 +307,11 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             orbModifier = orbSharedModifier
                         )
                         PhantomScreen.ASSISTANT -> MainAssistantScreen(
-                            onConfirmAction={showAction=true},
+                            onConfirmAction={ voiceVm.cancelVoiceInteraction(); showAction=true },
                             orbModifier = orbSharedModifier,
-                            onOpenMemory={screen=PhantomScreen.MEMORY},
-                            onOpenModels={screen=PhantomScreen.MODELS},
-                            onOpenSettings={screen=PhantomScreen.SETTINGS},
+                            onOpenMemory={ voiceVm.cancelVoiceInteraction(); screen=PhantomScreen.MEMORY },
+                            onOpenModels={ voiceVm.cancelVoiceInteraction(); screen=PhantomScreen.MODELS },
+                            onOpenSettings={ voiceVm.cancelVoiceInteraction(); screen=PhantomScreen.SETTINGS },
                             canSend = modelStatus == ModelStatus.LOADED || modelStatus == ModelStatus.ACTIVE,
                             modelStatusLabel = when (modelStatus) {
                                 ModelStatus.NOT_FOUND -> "Model not installed · open SYSTEM"
@@ -356,6 +356,9 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             },
                             onSignOut = {
                                 scope.launch {
+                                    voiceVm.cancelVoiceInteraction()
+                                    MemoryWorkerScheduler.cancel(context)
+                                    proactiveMonitor.cancel()
                                     authRepository.signOut()
                                     firstRunStage = FirstRunStage.AUTH
                                     screen = PhantomScreen.ASSISTANT
@@ -404,7 +407,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             val selected = screen == target
                             NavigationBarItem(
                                 selected=selected,
-                                onClick={ if (screen != target) screen=target },
+                                onClick={ if (screen != target) { voiceVm.cancelVoiceInteraction(); screen=target } },
                                 icon={
                                     AnimatedContent(
                                         targetState=selected,
