@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -63,10 +62,15 @@ class MainAssistantViewModel(
                 addThoughtEvent("${event.type} · ${event.facts.joinToString(" | ")}")
             }
         }
-        // Throttle microphone levels to a UI-friendly cadence; raw capture stays in AudioRecorder.
+        // Throttle UI state updates while keeping raw microphone capture independent.
         viewModelScope.launch {
-            recorder.rmsAmplitude.sample(50).collect { level ->
-                mutableState.value = mutableState.value.copy(audioLevel = level.coerceIn(0f, 1f))
+            var lastUiUpdateNanos = 0L
+            recorder.rmsAmplitude.collect { level ->
+                val now = System.nanoTime()
+                if (now - lastUiUpdateNanos >= 50_000_000L || level == 0f) {
+                    mutableState.value = mutableState.value.copy(audioLevel = level.coerceIn(0f, 1f))
+                    lastUiUpdateNanos = now
+                }
             }
         }
     }
