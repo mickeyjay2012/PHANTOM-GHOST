@@ -37,7 +37,7 @@ class ProfileManager(context: Context) {
         val suffix = MessageDigest.getInstance("SHA-256")
             .digest(userId.toByteArray(Charsets.UTF_8))
             .take(16)
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
         val accountPreferences = createPreferences("phantom_local_profile_$suffix")
 
         // One-time migration for installs that created a device profile before account scoping.
