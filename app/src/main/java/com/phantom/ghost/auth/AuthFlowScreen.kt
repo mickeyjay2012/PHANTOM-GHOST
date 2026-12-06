@@ -141,8 +141,8 @@ fun AuthFlowScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     visualTransformation = PasswordVisualTransformation())
             }
-            if (!error.isNullOrBlank()) Text(error!!, color = PhantomColors.AlertRed, fontSize = 12.sp)
-            if (!info.isNullOrBlank()) Text(info!!, color = PhantomColors.GhostCyan, fontSize = 12.sp)
+            error?.takeIf { it.isNotBlank() }?.let { Text(it, color = PhantomColors.AlertRed, fontSize = 12.sp) }
+            info?.takeIf { it.isNotBlank() }?.let { Text(it, color = PhantomColors.GhostCyan, fontSize = 12.sp) }
             Spacer(Modifier.height(8.dp))
             if (busy) {
                 CircularProgressIndicator(color = PhantomColors.GhostCyan)
