@@ -420,7 +420,14 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     }
                                 }
                             },
-                            onForceRedownload={scope.launch { engine.unloadModel(); modelManager.forceRedownload() }}
+                            onForceRedownload={scope.launch {
+                                runCatching {
+                                    engine.unloadModel()
+                                    modelManager.forceRedownload()
+                                }.onFailure {
+                                    Toast.makeText(context, it.message ?: "The model could not be redownloaded.", Toast.LENGTH_LONG).show()
+                                }
+                            }}
                         )
                                 }
                                 }
