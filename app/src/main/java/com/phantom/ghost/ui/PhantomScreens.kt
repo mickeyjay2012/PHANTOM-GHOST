@@ -421,7 +421,7 @@ fun MainAssistantScreen(
                     modifier = Modifier.weight(1f).fillMaxWidth().padding(top=10.dp,bottom=8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    itemsIndexed(entries, key = { index, _ -> index }) { _, item ->
+                    itemsIndexed(entries, key = { index, item -> if (index == entries.lastIndex) "latest:$appendVersion" else "$index:$item" }) { _, item ->
                         val kind = when {
                             item.startsWith("YOU:", ignoreCase = true) -> ThoughtKind.THOUGHT
                             item.startsWith("ACTION", ignoreCase = true) ||
