@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -39,7 +42,7 @@ fun GhostNameSetupScreen(onContinue: (String) -> Unit) {
     var name by remember { mutableStateOf("Phantom") }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
-            .verticalScroll(rememberScrollState()).padding(24.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -79,7 +82,7 @@ fun PhantomLogoRevealScreen(onContinue: () -> Unit) {
         label = "logo_pulse"
     )
     Column(
-        Modifier.fillMaxSize().background(PhantomColors.PhantomBlack).padding(24.dp),
+        Modifier.fillMaxSize().background(PhantomColors.PhantomBlack).windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -107,7 +110,7 @@ fun VoiceSetupChoiceScreen(
 ) {
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
-            .verticalScroll(rememberScrollState()).padding(24.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -129,7 +132,7 @@ fun VoiceSetupChoiceScreen(
 fun AlwaysAvailableSetupScreen(onChoice: (Boolean) -> Unit) {
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
-            .verticalScroll(rememberScrollState()).padding(24.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -161,7 +164,7 @@ fun PersonalAddressSetupScreen(onContinue: (String, String) -> Unit) {
     var selfReference by remember { mutableStateOf("") }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
-            .verticalScroll(rememberScrollState()).padding(24.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -214,7 +217,7 @@ fun GhostSettingsScreen(
     var handsFree by remember { mutableStateOf(profileManager.handsFreeRequested) }
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
-            .verticalScroll(rememberScrollState()).padding(20.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         PhantomBrandHeader(compact = true)
