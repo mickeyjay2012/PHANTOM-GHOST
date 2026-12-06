@@ -426,11 +426,11 @@ fun MainAssistantScreen(
                     }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp), modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
-                    OutlinedButton(onClick=onOpenMemory,modifier=Modifier.weight(1f)) { Text("MEMORY",fontSize=9.sp) }
-                    OutlinedButton(onClick=onOpenModels,modifier=Modifier.weight(1f)) { Text("SYSTEM",fontSize=9.sp) }
-                    OutlinedButton(onClick=onOpenSettings,modifier=Modifier.weight(1f)) { Text("SETTINGS",fontSize=9.sp) }
-                    OutlinedButton(onClick=onConfirmAction,modifier=Modifier.weight(1f)) { Text("ACTIONS",fontSize=9.sp) }
-                    OutlinedButton(onClick={ if (lastUserMessage.isNotBlank()) onPinMessage(ChatMessage("user", lastUserMessage)) }, enabled=lastUserMessage.isNotBlank(), modifier=Modifier.weight(1f)) { Text("PIN",fontSize=9.sp) }
+                    OutlinedButton(onClick=onOpenMemory,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("MEMORY",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onOpenModels,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SYSTEM",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onOpenSettings,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SETTINGS",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onConfirmAction,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("ACTIONS",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick={ if (lastUserMessage.isNotBlank()) onPinMessage(ChatMessage("user", lastUserMessage)) }, enabled=lastUserMessage.isNotBlank(), modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("PIN",fontSize=8.sp,maxLines=1) }
                 }
                 Surface(Modifier.fillMaxWidth().padding(bottom=12.dp),shape=RoundedCornerShape(28.dp),
                     color=PhantomColors.PhantomCharcoal,border=androidx.compose.foundation.BorderStroke(1.dp,PhantomColors.GhostCyan.copy(alpha=.3f))) {
