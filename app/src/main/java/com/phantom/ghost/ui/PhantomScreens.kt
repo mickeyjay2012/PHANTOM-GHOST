@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -209,7 +210,7 @@ private fun ScreenTitle(kicker: String, title: String, subtitle: String? = null)
 }
 
 @Composable
-fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
+fun OnboardingScreen(onContinue: (String) -> Unit, orbModifier: Modifier = Modifier) {
     var name by remember { mutableStateOf("") }
     BoxWithConstraints(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -231,7 +232,7 @@ fun OnboardingScreen(onContinue: () -> Unit, orbModifier: Modifier = Modifier) {
                     shape=PhantomShapes.Input, colors=OutlinedTextFieldDefaults.colors(
                         focusedBorderColor=PhantomColors.GhostCyan, unfocusedBorderColor=PhantomColors.GhostCyan.copy(alpha=.35f)))
             }
-            PhantomButton("CONTINUE", Modifier.fillMaxWidth(), enabled=name.isNotBlank(), onClick=onContinue)
+            PhantomButton("CONTINUE", Modifier.fillMaxWidth(), enabled=name.isNotBlank(), onClick={ onContinue(name.trim()) })
         }
     }
 }
@@ -325,16 +326,24 @@ fun MainAssistantScreen(
     onSnackbarConsumed: () -> Unit = {},
     orbModifier: Modifier = Modifier
 ) {
-    var message by remember { mutableStateOf("") }
-    var activePersonaMode by remember { mutableStateOf(PersonaMode.STANDARD) }
-    val entries = remember { mutableStateListOf(
-        "Neural interface initialized. Load a verified local GGUF model to begin inference.",
-        "Persona changes response style; they do not disable safety or permission checks."
-    ) }
+    var message by rememberSaveable { mutableStateOf("") }
+    var activePersonaMode by rememberSaveable { mutableStateOf(PersonaMode.STANDARD) }
+    var entries by rememberSaveable {
+        mutableStateOf(arrayListOf(
+            "Neural interface initialized. Load a verified local GGUF model to begin inference.",
+            "Persona changes response style; they do not disable safety or permission checks."
+        ))
+    }
+    fun appendEntry(value: String) {
+        entries = ArrayList((entries + value).takeLast(100))
+    }
+    fun replaceLastEntry(value: String) {
+        if (entries.isNotEmpty()) entries = ArrayList(entries.dropLast(1) + value)
+    }
     var state by remember { mutableStateOf(AgentState.IDLE) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    var lastUserMessage by remember { mutableStateOf("") }
+    var lastUserMessage by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(snackbarMessage) {
         if (!snackbarMessage.isNullOrBlank()) {
             snackbarHostState.showSnackbar(snackbarMessage)
@@ -345,15 +354,15 @@ fun MainAssistantScreen(
     LaunchedEffect(voiceState.response) {
         if (voiceState.response.isNotBlank()) {
             val line = "PHANTOM (VOICE): " + voiceState.response
-            if (entries.lastOrNull()?.startsWith("PHANTOM (VOICE): ") == true) entries[entries.lastIndex] = line else entries.add(line)
+            if (entries.lastOrNull()?.startsWith("PHANTOM (VOICE): ") == true) replaceLastEntry(line) else appendEntry(line)
         }
     }
-    var lastThoughtEvent by remember { mutableStateOf<String?>(null) }
+    var lastThoughtEvent by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(voiceState.thoughtEvents) {
         voiceState.thoughtEvents.lastOrNull()?.let { event ->
             if (event != lastThoughtEvent) {
                 val category = if (event.startsWith("MEMORY_RETRIEVED")) "MEMORY / RECALL" else "VOICE / TTS"
-                entries.add("$category · $event")
+                appendEntry("$category · $event")
                 lastThoughtEvent = event
             }
         }
@@ -445,19 +454,19 @@ fun MainAssistantScreen(
                                 message = ""
                                 generating = true
                                 state = AgentState.ACTING
-                                entries.add("YOU: " + input)
-                                entries.add("")
+                                appendEntry("YOU: " + input)
+                                appendEntry("")
                                 scope.launch {
                                     val response = StringBuilder()
                                     try {
                                         onSend(input, activePersonaMode).collect { fragment ->
                                             response.append(fragment)
-                                            entries[entries.lastIndex] = "PHANTOM: " + response.toString()
+                                            replaceLastEntry("PHANTOM: " + response.toString())
                                         }
-                                        if (response.isEmpty()) entries[entries.lastIndex] = "No response was returned."
+                                        if (response.isEmpty()) replaceLastEntry("No response was returned.")
                                         else onPlanCandidate(response.toString())
                                     } catch (error: Throwable) {
-                                        entries[entries.lastIndex] = "CORE STATUS: " + (error.message ?: error.javaClass.simpleName)
+                                        replaceLastEntry("CORE STATUS: " + (error.message ?: error.javaClass.simpleName))
                                     } finally {
                                         generating = false
                                         state = AgentState.IDLE
