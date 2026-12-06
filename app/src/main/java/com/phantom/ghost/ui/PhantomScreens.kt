@@ -3,6 +3,7 @@ package com.phantom.ghost.ui
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.RepeatMode
@@ -17,6 +18,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import android.app.ActivityManager
 import android.content.Context
@@ -192,7 +195,7 @@ fun PhantomOrb(
 
 @Composable
 fun GlassCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.glassCard().padding(16.dp), content = content)
+    Column(modifier.animateContentSize(animationSpec = tween(240)).glassCard().padding(16.dp), content = content)
 }
 
 @Composable
@@ -383,8 +386,16 @@ fun MainAssistantScreen(
                     PhantomOrb(48.dp,state=orbState,loading=generating || voiceState.transcribing || voiceState.preparing,modifier=orbModifier)
                 }
                 PersonaToggle(activePersonaMode, enabled = !generating && !voiceState.listening && !voiceState.preparing) { activePersonaMode = it }
-                if (voiceState.transcript.isNotBlank()) LiveTranscriptText(voiceState.transcript)
-                if (voiceState.error != null) Text(voiceState.error,Modifier.fillMaxWidth().padding(top=6.dp),color=Color(0xFFFF8585),fontSize=12.sp)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = voiceState.transcript.isNotBlank(),
+                    enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.expandVertically(animationSpec = tween(220)),
+                    exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(160))
+                ) { LiveTranscriptText(voiceState.transcript) }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = voiceState.error != null,
+                    enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.expandVertically(animationSpec = tween(180)),
+                    exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(140))
+                ) { voiceState.error?.let { error -> Text(error,Modifier.fillMaxWidth().padding(top=6.dp),color=Color(0xFFFF8585),fontSize=12.sp) } }
                 val lazyListState = rememberLazyListState()
                 val newestIndex = (entries.size - 1).coerceAtLeast(0)
                 val newestMessageId = entries.lastOrNull()
@@ -697,7 +708,15 @@ fun StatusBadge(text: String, color: androidx.compose.ui.graphics.Color) {
 
 @Composable
 fun PhantomButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
-    OutlinedButton(onClick=onClick,modifier=modifier.heightIn(min=48.dp),
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.965f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "phantom-button-press"
+    )
+    OutlinedButton(onClick=onClick,modifier=modifier.heightIn(min=48.dp).scale(pressScale).animateContentSize(tween(180)),
+        interactionSource=interactionSource,
         enabled=enabled,shape=RoundedCornerShape(24.dp),
         border=androidx.compose.foundation.BorderStroke(1.dp,PhantomColors.PhantomPurple),
         colors=ButtonDefaults.outlinedButtonColors(contentColor=PhantomColors.GhostWhite,disabledContentColor=PhantomColors.Muted)) {
