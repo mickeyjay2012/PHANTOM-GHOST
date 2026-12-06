@@ -371,6 +371,12 @@ fun MainAssistantScreen(
             if (entries.lastOrNull()?.startsWith("PHANTOM (VOICE): ") == true) replaceLastEntry(line) else appendEntry(line)
         }
     }
+    LaunchedEffect(voiceState.error) {
+        val error = voiceState.error
+        if (!error.isNullOrBlank() && entries.lastOrNull() == "PHANTOM (VOICE): …") {
+            replaceLastEntry("CORE STATUS: $error")
+        }
+    }
     var lastThoughtEvent by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(voiceState.thoughtEvents) {
         voiceState.thoughtEvents.lastOrNull()?.let { event ->
