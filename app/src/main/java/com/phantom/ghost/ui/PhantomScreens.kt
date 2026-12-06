@@ -432,10 +432,10 @@ fun MainAssistantScreen(
                     }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp), modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
-                    OutlinedButton(onClick=onOpenMemory,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("MEMORY",fontSize=8.sp,maxLines=1) }
-                    OutlinedButton(onClick=onOpenModels,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SYSTEM",fontSize=8.sp,maxLines=1) }
-                    OutlinedButton(onClick=onOpenSettings,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SETTINGS",fontSize=8.sp,maxLines=1) }
-                    OutlinedButton(onClick=onConfirmAction,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("ACTIONS",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onOpenMemory,enabled=enabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("MEMORY",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onOpenModels,enabled=enabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SYSTEM",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onOpenSettings,enabled=enabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("SETTINGS",fontSize=8.sp,maxLines=1) }
+                    OutlinedButton(onClick=onConfirmAction,enabled=enabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing,modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("ACTIONS",fontSize=8.sp,maxLines=1) }
                     OutlinedButton(onClick={ if (lastUserMessage.isNotBlank()) onPinMessage(ChatMessage("user", lastUserMessage)) }, enabled=lastUserMessage.isNotBlank(), modifier=Modifier.weight(1f),contentPadding=PaddingValues(horizontal=3.dp,vertical=8.dp)) { Text("PIN",fontSize=8.sp,maxLines=1) }
                 }
                 Surface(Modifier.fillMaxWidth().padding(bottom=12.dp),shape=RoundedCornerShape(28.dp),
@@ -476,6 +476,7 @@ fun MainAssistantScreen(
                                         if (response.isEmpty()) replaceLastEntry("No response was returned.")
                                         else onPlanCandidate(response.toString())
                                     } catch (cancelled: CancellationException) {
+                                        replaceLastEntry("CORE STATUS: Response interrupted before completion.")
                                         throw cancelled
                                     } catch (error: Throwable) {
                                         replaceLastEntry("CORE STATUS: " + (error.message ?: error.javaClass.simpleName))
