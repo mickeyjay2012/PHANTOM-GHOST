@@ -422,7 +422,13 @@ fun MainAssistantScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     itemsIndexed(entries, key = { index, _ -> index }) { _, item ->
-                        ThoughtStreamItem(ThoughtKind.OBSERVATION, item)
+                        val kind = when {
+                            item.startsWith("YOU:", ignoreCase = true) -> ThoughtKind.THOUGHT
+                            item.startsWith("ACTION", ignoreCase = true) ||
+                                item.startsWith("CORE STATUS:", ignoreCase = true) -> ThoughtKind.ACTION
+                            else -> ThoughtKind.OBSERVATION
+                        }
+                        ThoughtStreamItem(kind, item)
                     }
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp), modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
@@ -459,7 +465,7 @@ fun MainAssistantScreen(
                                 generating = true
                                 state = AgentState.ACTING
                                 appendEntry("YOU: " + input)
-                                appendEntry("")
+                                appendEntry("PHANTOM: …")
                                 scope.launch {
                                     val response = StringBuilder()
                                     try {
