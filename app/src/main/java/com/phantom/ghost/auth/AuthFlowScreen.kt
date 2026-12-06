@@ -48,9 +48,12 @@ private enum class AuthStage { SIGN_IN, SIGN_UP, VERIFY }
 @Composable
 fun AuthFlowScreen(
     repository: AuthRepository,
+    showSignInInitially: Boolean = false,
     onAuthenticated: (AuthSession) -> Unit
 ) {
-    var stage by rememberSaveable { mutableStateOf(AuthStage.SIGN_UP) }
+    var stage by rememberSaveable {
+        mutableStateOf(if (showSignInInitially) AuthStage.SIGN_IN else AuthStage.SIGN_UP)
+    }
     var fullName by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
