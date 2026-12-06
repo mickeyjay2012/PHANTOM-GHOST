@@ -1,6 +1,13 @@
 package com.phantom.ghost.auth
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -81,7 +88,22 @@ fun AuthFlowScreen(
                 color = PhantomColors.PhantomPurple
             )
             Spacer(Modifier.height(12.dp))
-            when (stage) {
+            AnimatedContent(
+                targetState = stage,
+                transitionSpec = {
+                    val forward = targetState.ordinal > initialState.ordinal
+                    (slideInHorizontally(
+                        initialOffsetX = { width -> if (forward) width / 10 else -width / 10 },
+                        animationSpec = tween(260)
+                    ) + fadeIn(tween(200))) togetherWith
+                        (slideOutHorizontally(
+                            targetOffsetX = { width -> if (forward) -width / 12 else width / 12 },
+                            animationSpec = tween(180)
+                        ) + fadeOut(tween(150)))
+                },
+                label = "auth-section-transition"
+            ) { activeStage ->
+            when (activeStage) {
                 AuthStage.SIGN_UP -> {
                     OutlinedTextField(fullName, { fullName = it; error = null }, Modifier.fillMaxWidth(),
                         label = { Text("Full name") }, singleLine = true)
@@ -97,6 +119,7 @@ fun AuthFlowScreen(
                     )
                 }
                 AuthStage.SIGN_IN -> Unit
+            }
             }
             if (stage != AuthStage.VERIFY) {
                 OutlinedTextField(email, { email = it.trim(); error = null }, Modifier.fillMaxWidth(),
