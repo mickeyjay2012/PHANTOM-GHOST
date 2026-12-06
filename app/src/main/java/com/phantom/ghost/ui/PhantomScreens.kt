@@ -418,11 +418,6 @@ fun MainAssistantScreen(
                 }
                 PersonaToggle(activePersonaMode, enabled = !generating && !voiceState.voiceGenerating && !voiceState.listening && !voiceState.preparing && !voiceState.transcribing) { activePersonaMode = it }
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = voiceState.transcript.isNotBlank(),
-                    enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.expandVertically(animationSpec = tween(220)),
-                    exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(160))
-                ) { LiveTranscriptText(voiceState.transcript) }
-                androidx.compose.animation.AnimatedVisibility(
                     visible = voiceState.error != null,
                     enter = androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.expandVertically(animationSpec = tween(180)),
                     exit = androidx.compose.animation.fadeOut(tween(120)) + androidx.compose.animation.shrinkVertically(animationSpec = tween(140))
