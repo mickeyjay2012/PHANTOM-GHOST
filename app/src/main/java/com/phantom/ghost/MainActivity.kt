@@ -180,7 +180,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
         else Toast.makeText(context, "Microphone permission is required for voice input.", Toast.LENGTH_LONG).show()
     }
     var firstRunStage by rememberSaveable { mutableStateOf(FirstRunStage.CHECK_SESSION) }
-    var sessionChecked by rememberSaveable { mutableStateOf(false) }
+    var sessionChecked by remember { mutableStateOf(false) }
     LaunchedEffect(authRepository, verificationUri) {
         if (verificationUri != null) {
             val tokenHash = verificationUri.getQueryParameter("token_hash").orEmpty()
