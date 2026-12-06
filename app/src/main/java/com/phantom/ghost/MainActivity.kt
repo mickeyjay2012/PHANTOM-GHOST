@@ -395,11 +395,16 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                                     voiceVm.cancelVoiceInteraction()
                                     MemoryWorkerScheduler.cancel(context)
                                     proactiveMonitor.cancel()
+                                    // Clear in-memory conversation context and saved UI state before
+                                    // another account can enter this process.
+                                    engine.reset()
+                                    PhantomScreen.values().forEach { savedScreen ->
+                                        screenStateHolder.removeState("$activeAccountKey:${savedScreen.name}")
+                                    }
                                     authRepository.signOut()
                                     screen = PhantomScreen.ASSISTANT
                                     showAction = false
                                     firstRunStage = FirstRunStage.AUTH
-                                    screen = PhantomScreen.ASSISTANT
                                 }
                             }
                         )
