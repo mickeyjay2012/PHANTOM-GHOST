@@ -246,9 +246,7 @@ class MainAssistantViewModel(
             response = "",
             error = null,
             audioLevel = 0f,
-            thoughtEvents = emptyList(),
-            voiceLockActive = false,
-            voiceMismatch = false
+            thoughtEvents = emptyList()
         )
     }
 
