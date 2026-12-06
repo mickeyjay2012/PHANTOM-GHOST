@@ -102,10 +102,11 @@ fun MemoryVaultScreen(
                         GlassCard(
                             Modifier.fillMaxWidth()
                                 .pointerInput(memory.id) {
+                                    val deleteThreshold = 72.dp.toPx()
                                     detectHorizontalDragGestures(
                                         onHorizontalDrag = { _, amount -> drag += amount },
                                         onDragEnd = {
-                                            if (drag < -72f) {
+                                            if (drag < -deleteThreshold) {
                                                 scope.launch {
                                                     runCatching { memoryManager.delete(memory.id) }
                                                         .onSuccess { refresh(); snackbar.showSnackbar("Memory deleted") }
