@@ -180,6 +180,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
         else Toast.makeText(context, "Microphone permission is required for voice input.", Toast.LENGTH_LONG).show()
     }
     var firstRunStage by rememberSaveable { mutableStateOf(FirstRunStage.CHECK_SESSION) }
+    var sessionChecked by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(authRepository, verificationUri) {
         if (verificationUri != null) {
             val tokenHash = verificationUri.getQueryParameter("token_hash").orEmpty()
@@ -198,14 +199,16 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                     firstRunStage = FirstRunStage.AUTH
                 }
             }
+            sessionChecked = true
             onVerificationHandled()
-        } else {
+        } else if (!sessionChecked) {
             val accessToken = runCatching { authRepository.currentAccessToken() }.getOrNull()
             val activeSession = sessionManager.load()
             firstRunStage = if (accessToken != null && activeSession != null) {
                 if (activateAccountProfile(activeSession.userId)) FirstRunStage.COMPLETE
                 else FirstRunStage.NAME_GHOST
             } else FirstRunStage.AUTH
+            sessionChecked = true
         }
     }
     val setupMicPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
