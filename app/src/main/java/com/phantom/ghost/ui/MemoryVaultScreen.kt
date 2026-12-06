@@ -131,7 +131,15 @@ fun MemoryVaultScreen(
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRunNow, enabled = autoLearn, modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
+                OutlinedButton(
+                    onClick = {
+                        onRunNow()
+                        scope.launch { snackbar.showSnackbar("Memory learning queued. Android may defer background work.") }
+                    },
+                    enabled = autoLearn,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
                     Text("RUN LEARN NOW", color = PhantomColors.GhostCyan, fontSize = 10.sp)
                 }
                 OutlinedButton(onClick = { confirmClear = true }, enabled = memories.isNotEmpty(), modifier = Modifier.weight(1f), shape = RoundedCornerShape(22.dp)) {
