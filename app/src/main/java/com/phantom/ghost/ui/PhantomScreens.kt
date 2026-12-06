@@ -354,6 +354,17 @@ fun MainAssistantScreen(
         }
     }
     var generating by remember { mutableStateOf(false) }
+    var lastVoiceTranscript by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(voiceState.transcript) {
+        val transcript = voiceState.transcript.trim()
+        if (transcript.isBlank()) {
+            lastVoiceTranscript = null
+        } else if (transcript != lastVoiceTranscript) {
+            lastVoiceTranscript = transcript
+            appendEntry("YOU (VOICE): $transcript")
+            appendEntry("PHANTOM (VOICE): …")
+        }
+    }
     LaunchedEffect(voiceState.response) {
         if (voiceState.response.isNotBlank()) {
             val line = "PHANTOM (VOICE): " + voiceState.response
@@ -423,7 +434,7 @@ fun MainAssistantScreen(
                 ) {
                     itemsIndexed(entries, key = { index, item -> if (index == entries.lastIndex) "latest:$appendVersion" else "$index:$item" }) { _, item ->
                         val kind = when {
-                            item.startsWith("YOU:", ignoreCase = true) -> ThoughtKind.THOUGHT
+                            item.startsWith("YOU", ignoreCase = true) -> ThoughtKind.THOUGHT
                             item.startsWith("ACTION", ignoreCase = true) ||
                                 item.startsWith("CORE STATUS:", ignoreCase = true) -> ThoughtKind.ACTION
                             else -> ThoughtKind.OBSERVATION
