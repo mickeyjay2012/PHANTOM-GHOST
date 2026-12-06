@@ -165,7 +165,13 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
     PhantomDesignSystem {
         Surface(Modifier.fillMaxSize(), color=PhantomColors.PhantomBlack) {
             Column(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)) {
-                if (firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT && showBanner) ProactiveBanner("PHANTOM GHOST is standing by.") { showBanner=false }
+                AnimatedVisibility(
+                    visible = firstRunStage == FirstRunStage.COMPLETE && screen != PhantomScreen.ASSISTANT && showBanner,
+                    enter = fadeIn(tween(220)) + slideInVertically(initialOffsetY = { -it / 3 }, animationSpec = tween(280)),
+                    exit = fadeOut(tween(160)) + slideOutVertically(targetOffsetY = { -it / 3 }, animationSpec = tween(180))
+                ) {
+                    ProactiveBanner("PHANTOM GHOST is standing by.") { showBanner=false }
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (firstRunStage != FirstRunStage.COMPLETE) {
                         AnimatedContent(
