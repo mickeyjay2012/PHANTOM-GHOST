@@ -212,7 +212,7 @@ private fun ScreenTitle(kicker: String, title: String, subtitle: String? = null)
 @Composable
 fun OnboardingScreen(onContinue: (String) -> Unit, orbModifier: Modifier = Modifier) {
     var name by remember { mutableStateOf("") }
-    BoxWithConstraints(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(PhantomColors.PhantomBlack).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val gap = 28.dp.toPx()
             for (x in 0..(size.width/gap).toInt()) for (y in 0..(size.height/gap).toInt())
@@ -241,7 +241,7 @@ fun OnboardingScreen(onContinue: (String) -> Unit, orbModifier: Modifier = Modif
 fun VoiceprintEnrollmentScreen(onStart: () -> Unit, orbModifier: Modifier = Modifier) {
     Column(
         Modifier.fillMaxSize().background(PhantomColors.PhantomBlack)
-            .verticalScroll(rememberScrollState()).padding(22.dp),
+            .windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
@@ -670,7 +670,7 @@ fun ModelManagerScreen(
         com.phantom.ghost.model.ModelStatus.ACTIVE -> "ACTIVE"
         com.phantom.ghost.model.ModelStatus.ERROR -> "ERROR"
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement=Arrangement.spacedBy(16.dp)) {
         ScreenTitle("DEVICE / PERFORMANCE","System health","Model files are stored in this app's private storage.")
         GlassCard(Modifier.fillMaxWidth()) {
