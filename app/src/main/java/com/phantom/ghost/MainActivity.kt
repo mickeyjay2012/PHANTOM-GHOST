@@ -227,7 +227,7 @@ private fun PhantomGhostApp(engine: LlamaEngine, modelManager: ModelManager, voi
                             FirstRunStage.CHECK_SESSION -> Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
                                 CircularProgressIndicator(color = PhantomColors.GhostCyan)
                             }
-                            FirstRunStage.AUTH -> AuthFlowScreen(authRepository) { session ->
+                            FirstRunStage.AUTH -> AuthFlowScreen(authRepository, showSignInInitially = activeAccountKey != "unassigned") { session ->
                                 firstRunStage = if (activateAccountProfile(session.userId)) {
                                     FirstRunStage.COMPLETE
                                 } else FirstRunStage.NAME_GHOST
